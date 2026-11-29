@@ -85,7 +85,8 @@ function install_configs() {
     local user="${SUDO_USER:-$(id -un)}"
     export WORK_DIR="$project_root"
     export SERVICE_USER="$user"
-    export WEBSITE_NAME="$WEBSITE_NAME"
+    # Переменная объявлена readonly, присваивание в export привело бы к ошибке и прерыванию деплоя
+    export WEBSITE_NAME
     export DOMAIN_NAME="$DOMAIN_NAME"
     export DJANGO_PORT="${DJANGO_PORT:-8000}"
     export STORAGE_ROOT="${STORAGE_ROOT:-$project_root/storage}"

@@ -211,7 +211,7 @@ function install_systemd_unit() {
     local user="${SUDO_USER:-$(id -un)}"
     export WORK_DIR="$project_root"
     export SERVICE_USER="$user"
-    export WEBSITE_NAME="$WEBSITE_NAME"
+    export WEBSITE_NAME
     envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$systemd_template" | sudo tee "$service_file" >/dev/null
     envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$worker_systemd_template" | sudo tee "$worker_service_file" >/dev/null
     sudo systemctl daemon-reload
