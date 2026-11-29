@@ -11,19 +11,19 @@ description: Диагностика продакшен-сервера - пара
 
 Источники информации о среде деплоя (хост, способ подключения, путь проекта, конфигурация):
 
-- Окружения SourceCraft: `src envs` - список доступных сред; переключение флагом `--env <name>`, текущее видно в `src auth status`.
-- Скрипты деплоя в репозитории: `scripts/deploy.sh` (общий вход: бэкап и диспетчеризация по DEPLOY_MODE из .env) и ветви `scripts/docker/`, `scripts/server/` - путь проекта на сервере и последовательность деплоя.
-- Конфигурация стекa: `compose.yaml` - сервисы (application, worker, nginx, postgres, s3; инфраструктурные подключаются профилями через COMPOSE_PROFILES).
-- Способ запуска: DEPLOY_MODE в .env на сервере - compose (контейнеры, диагностика через docker compose) или systemd (systemctl/journalctl юнита personal-website; скилл server-setup).
-- CI-конфиг деплоя (`.sourcecraft/ci.yaml`, workflow `deploy-workflow`; зеркально `.github/workflows/deploy.yml`) - шаги деплоя и используемые секреты сервера (хост, пользователь, ключ).
+- Окружения SourceCraft: команда `src envs` выводит список доступных сред, переключение выполняется флагом `--env <name>`, текущее видно в `src auth status`.
+- Скрипты деплоя в репозитории показывают путь проекта на сервере и последовательность деплоя: общий вход `scripts/deploy.sh` (бэкап и диспетчеризация по DEPLOY_MODE из .env) и ветви `scripts/docker/`, `scripts/server/`.
+- Конфигурация стекa: `compose.yaml` описывает сервисы application, worker, nginx, postgres и s3, инфраструктурные сервисы подключаются профилями через COMPOSE_PROFILES.
+- Способ запуска: DEPLOY_MODE в .env на сервере. Значение compose означает контейнеры и диагностику через docker compose, значение systemd - управление через systemctl и journalctl юнита <имя экземпляра>. Имя экземпляра - последний компонент пути рабочей копии, на текущем проде - personal-website. Подробности - в скилле server-setup.
+- CI-конфиг деплоя показывает шаги деплоя и используемые секреты сервера (хост, пользователь, ключ): `.sourcecraft/ci.yaml` с workflow `deploy-workflow` и зеркальный `.github/workflows/deploy.yml`.
 - `~/.ssh/config` - алиас подключения к серверу.
-- `.env` на сервере - актуальные переменные среды (DOMAIN_NAME, STORAGE_TYPE, DEBUG, DEPLOY_MODE, GUNICORN_WORKERS, CERTBOT_STAGING, параметры БД и хранилища; секция "Бэкапы": BACKUP_TARGETS).
-- Публичный адрес сайта (домен/URL) для проверки в браузере: переменная `DOMAIN_NAME` в `.env` на сервере.
+- `.env` на сервере содержит актуальные переменные среды: DOMAIN_NAME, STORAGE_TYPE, DEBUG, DEPLOY_MODE, GUNICORN_WORKERS, CERTBOT_STAGING, параметры БД и хранилища, а секция "Бэкапы" содержит BACKUP_TARGETS.
+- Публичный адрес сайта (домен/URL) для проверки в браузере дает переменная `DOMAIN_NAME` в `.env` на сервере.
 
 ## Доступ и расположение
 
 - Подключение по алиасу из `~/.ssh/config`: `ssh <алиас>`.
-- Путь проекта на сервере: значение секрета `PROJECT_DIR` CI-платформы (на текущем проде - `/root/personal-website`). При compose-режиме приложение выполняется в контейнере Docker Compose (сервис `application`), проксирование и TLS - контейнер `nginx` либо хостовый nginx (по COMPOSE_PROFILES).
+- Путь проекта на сервере дает значение секрета `PROJECT_DIR` CI-платформы (на текущем проде - `/root/personal-website`). При compose-режиме приложение выполняется в контейнере Docker Compose (сервис `application`). Проксирование и TLS выполняет контейнер `nginx` либо хостовый nginx (по COMPOSE_PROFILES).
 - Порт приложения публикуется только на 127.0.0.1 (DJANGO_PORT): весь внешний трафик проходит через прокси-слой.
 
 ## Логи
@@ -32,8 +32,8 @@ description: Диагностика продакшен-сервера - пара
 
 Применяется комбинированная стратегия: stdout/stderr контейнеров собирает Docker (driver json-file, ротация 10 МБ x 3 файла), детальные логи приложения пишутся в файлы через volume.
 
-- Приложение и Gunicorn (access + ошибки воркеров, старт, краши): `docker compose logs application` или `docker logs <контейнер>`; в systemd-режиме - `journalctl -u personal-website`.
-- nginx (маршрутизация, TLS): `docker compose logs nginx`; продление сертификатов - `${LOGS_ROOT}/cert-renew.log` (cron renew-cert.sh).
+- Приложение и Gunicorn (access + ошибки воркеров, старт, краши): `docker compose logs application` или `docker logs <контейнер>`, в systemd-режиме - `journalctl -u personal-website`.
+- nginx (маршрутизация, TLS): `docker compose logs nginx`. Лог продления сертификатов - `${LOGS_ROOT}/cert-renew.log` (cron renew-cert.sh).
 - Лог приложения (Django, файловый handler с ежедневной ротацией): каталог `logs/` проекта на хосте (volume `${LOGS_ROOT:-./logs/}` -> `/srv/website/logs` внутри контейнера).
 - Резервное копирование: `${LOGS_ROOT}/backup.log` на хосте (задача cron хоста или systemd timer, `scripts/backup.sh backup`).
 
@@ -137,5 +137,5 @@ PYEOF
 ## Ограничения (read-only)
 
 - Для диагностики использовать только чтение: `docker compose logs/ps`, `docker inspect`, `tail`, `grep`, `curl` GET, `manage.py shell` с GET-запросами.
-- Не читать `.env` без явной необходимости - там секреты; переменные окружения узнавать через `manage.py shell` (`settings.*`) или `docker compose exec application env | grep -v -iE 'key|password|secret'`.
+- Не читать `.env` без явной необходимости, там хранятся секреты. Переменные окружения узнавать через `manage.py shell` (`settings.*`) или `docker compose exec application env | grep -v -iE 'key|password|secret'`.
 - Не перезапускать сервисы и не менять конфиги без отдельного разрешения.

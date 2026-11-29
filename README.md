@@ -146,7 +146,7 @@
 * [Прокси и сертификаты](./docs/deployment/proxy.md) - nginx + certbot в compose и на хосте, выпуск и продление сертификатов
 * [Резервное копирование](./docs/deployment/backups.md) - цели, расписание, восстановление, смена типа хранилища
 
-Первичная настройка сервера автоматизирована: `bash scripts/docker/setup.sh` (Compose) или `bash scripts/server/setup.sh` (systemd); порядок действий описан в скилле server-setup. Обновление приложения выполняется общим диспетчером `bash scripts/deploy.sh` - им же пользуется CI/CD (механизм выбирается переменной `DEPLOY_MODE`).
+Первичная настройка сервера автоматизирована: `bash scripts/docker/setup.sh` (Compose) или `bash scripts/server/setup.sh` (systemd). Порядок действий описан в скилле server-setup. Обновление приложения выполняется общим диспетчером `bash scripts/deploy.sh` - им же пользуется CI/CD (механизм выбирается переменной `DEPLOY_MODE`).
 
 Эндпоинт `/health/` (проверочный SELECT 1) - единая точка проверки работоспособности приложения во всех режимах запуска.
 

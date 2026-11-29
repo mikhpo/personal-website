@@ -16,7 +16,7 @@ DEFAULT_RETENTION_DAYS = 14
 RETENTION_SLACK_DAYS = 1
 SECONDS_PER_DAY = 86400
 BYTES_PER_KIB = 1024
-RCLONE_MEDIA_REMOTE = "media"  # имя remote; в переменных RCLONE_CONFIG_* пишется заглавными
+RCLONE_MEDIA_REMOTE = "media"  # имя remote. В переменных RCLONE_CONFIG_* пишется заглавными
 MEDIA_S3_VARS = (  # обязательны для операций с медиа при STORAGE_TYPE=s3
     "AWS_STORAGE_BUCKET_NAME",
     "AWS_S3_ENDPOINT_URL",
@@ -78,7 +78,7 @@ def load_target_list(targets_value: str | None) -> list[str]:
         targets_value (str | None): Значение настроек BACKUP_TARGETS.
 
     Returns:
-        list[str]: Адреса целей; пустая строка или None дают пустой список.
+        list[str]: Адреса целей. Пустая строка или None дают пустой список.
 
     Example:
         >>> load_target_list("/mnt/backup yadisk:site-backup")
@@ -138,11 +138,11 @@ def pg_env() -> dict[str, str]:
     """Собрать переменные libpq (PG*) из настроек подключения к БД.
 
     pg_dump/pg_restore не читают POSTGRES_* приложения, а используют
-    переменные libpq PG*; значения берутся из settings.DATABASES.
+    переменные libpq PG*. Значения берутся из settings.DATABASES.
 
     Returns:
         dict[str, str]: Переменные PGHOST, PGPORT, PGDATABASE, PGUSER,
-        PGPASSWORD; при sslmode/sslrootcert в OPTIONS - также PGSSLMODE
+        PGPASSWORD. При sslmode/sslrootcert в OPTIONS - также PGSSLMODE
         и PGSSLROOTCERT.
 
     Example:

@@ -56,7 +56,7 @@ class AlbumViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self) -> QuerySet[Album]:
         """QuerySet альбомов с prefetch обложки, тегов и фотографий.
 
-        В list отдаёт только public=True; retrieve возвращает любой альбом.
+        В list отдаёт только public=True. Действие retrieve возвращает любой альбом.
         Вложенные фотографии альбома в retrieve тоже фильтруются по public=True.
         """
         queryset = Album.objects.select_related("cover").prefetch_related("tags")

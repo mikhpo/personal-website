@@ -5,6 +5,12 @@
 # База данных управляется отдельно от сервера приложения
 # и здесь не перезапускается.
 
+# Имя экземпляра - последний компонент пути рабочего каталога:
+# из него образуются имена юнитов и сокета.
+project_root="$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")"
+instance="$(basename "$project_root")"
+readonly instance
+
 mode="simple"
 
 #######################################
@@ -32,9 +38,16 @@ function restart_application() {
         sudo systemctl daemon-reload
     fi
     echo "Перезапуск приложения"
-    sudo systemctl restart personal-website.service
+    sudo systemctl restart "${instance}.service"
     echo "Перезапуск воркера фоновых задач"
-    sudo systemctl restart personal-website-worker.service
+    sudo systemctl restart "${instance}-worker.service"
+
+    # Юнит сокета перезапускается, если активен: применяются изменения
+    # его шаблона. В tcp-режиме юнит не существует и перезапуск пропускается.
+    if systemctl is-active --quiet "${instance}.socket"; then
+        echo "Перезапуск юнита сокета"
+        sudo systemctl restart "${instance}.socket"
+    fi
 }
 
 #######################################

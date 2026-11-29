@@ -348,7 +348,7 @@ class TestEmbedPhotoView(TestCase):
         return reverse(EMBED_URL_NAME, kwargs={"pk": pk, "size": size or self.size, "ext": ext})
 
     def _embed_name(self, photo: Photo, size: int) -> str:
-        """Получить имя существующего файла превью; тест падает, если файл не найден."""
+        """Получить имя существующего файла превью. Тест падает, если файл не найден."""
         embed_name = find_embed_preview(photo, size)
         self.assertIsNotNone(embed_name)
         if embed_name is None:

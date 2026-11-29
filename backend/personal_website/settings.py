@@ -232,7 +232,7 @@ BACKUP_TARGETS = os.getenv("BACKUP_TARGETS", default="")
 # Ретеншн дампов БД в днях.
 BACKUP_DB_RETENTION_DAYS = int(os.getenv("BACKUP_DB_RETENTION_DAYS", default="14") or "14")
 
-# E-mail получателя отчетов о результатах бэкапирования; пусто - оповещения отключены.
+# E-mail получателя отчетов о результатах бэкапирования. Если значение пустое, то оповещения отключены.
 BACKUP_NOTIFY_EMAIL = os.getenv("BACKUP_NOTIFY_EMAIL", default="")
 
 # Общие параметры S3 для продуктивных хранилищ (медиа и статика).

@@ -6,11 +6,14 @@
 
 Переменные .env (секция "База данных"):
 
-- `POSTGRES_HOST` - имя хоста: `postgres` внутри compose-сети, `host.docker.internal` для PostgreSQL под systemd со стороны контейнеров (запись extra_hosts в compose.yaml уже добавлена), `localhost` для процессов хоста, FQDN managed-кластера;
-- `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` - порт, пользователь, пароль, база;
-- `POSTGRES_SSL_MODE` - режим SSL libpq: `prefer` для локальных подключений, `verify-full` для managed-сервисов;
-- `POSTGRES_SSL_ROOT_CERT_PATH` - канонический путь сертификата CA, который читает Django (sslrootcert); дефолт `~/.postgresql/root.crt` (конвенция libpq);
-- `POSTGRES_SSL_CERT_HOST_PATH` - путь сертификата на хосте для монтирования в контейнер (нужен только в Docker, когда пути хоста и контейнера различаются);
+- `POSTGRES_HOST` - имя хоста: `postgres` внутри compose-сети, `host.docker.internal` для PostgreSQL под systemd со стороны контейнеров, `localhost` для процессов хоста, FQDN managed-кластера
+- `POSTGRES_PORT` - номер порта, по которому доступен кластер PostgreSQL: стандартный 5432, у managed-провайдеров часто другой (6432 у Yandex Cloud)
+- `POSTGRES_USER` - имя пользователя кластера PostgreSQL, от имени которого приложение выполняет подключения к базе
+- `POSTGRES_PASSWORD` - пароль этого пользователя
+- `POSTGRES_DB` - имя основной базы данных PostgreSQL, с которой работает сайт
+- `POSTGRES_SSL_MODE` - режим SSL libpq: `prefer` для локальных подключений, `verify-full` для managed-сервисов
+- `POSTGRES_SSL_ROOT_CERT_PATH` - канонический путь сертификата CA, который читает Django (sslrootcert). Дефолт `~/.postgresql/root.crt` (конвенция libpq)
+- `POSTGRES_SSL_CERT_HOST_PATH` - путь сертификата на хосте для монтирования в контейнер (нужен только в Docker, когда пути хоста и контейнера различаются)
 - `POSTGRES_SSL_CERT_URL` - URL загрузки сертификата скриптом [scripts/pgcert.sh](../../scripts/pgcert.sh): непустое значение - триггер, загрузка идемпотентна, принудительное обновление - `bash scripts/pgcert.sh --force`.
 
 Доставка сертификата зависит от режима. В systemd-режиме достаточно `POSTGRES_SSL_ROOT_CERT_PATH` - приложение и сертификат живут в одной файловой системе. В Docker Compose сертификат монтируется в контейнер автоматически: путь хоста берется из `POSTGRES_SSL_CERT_HOST_PATH`, путь контейнера - из `POSTGRES_SSL_ROOT_CERT_PATH`. В docker run монтирование задается флагом -v ([application.md](./application.md), раздел 3).
@@ -21,9 +24,9 @@
 
 Удаленный кластер провайдера (Yandex Cloud Managed PostgreSQL и совместимые). Особенности подключения:
 
-- публичный доступ требует SSL с проверкой сертификата CA: `POSTGRES_SSL_MODE='verify-full'`;
-- порт подключения указывается в параметрах кластера. У части провайдеров он отличается от стандартного 5432 (например, 6432 у Yandex Cloud);
-- сертификат CA скачивается pgcert.sh по `POSTGRES_SSL_CERT_URL` (у Yandex Cloud - `https://storage.yandexcloud.net/cloud-certs/CA.pem`), пример разовой загрузки с явным URL: `POSTGRES_SSL_CERT_URL='https://storage.yandexcloud.net/cloud-certs/CA.pem' bash scripts/pgcert.sh --force` (значение из .env имеет приоритет над переменной окружения);
+- публичный доступ требует SSL с проверкой сертификата CA: `POSTGRES_SSL_MODE='verify-full'`
+- порт подключения указывается в параметрах кластера. У части провайдеров он отличается от стандартного 5432 (например, 6432 у Yandex Cloud)
+- сертификат CA скачивается pgcert.sh по `POSTGRES_SSL_CERT_URL` (у Yandex Cloud - `https://storage.yandexcloud.net/cloud-certs/CA.pem`), пример разовой загрузки с явным URL: `POSTGRES_SSL_CERT_URL='https://storage.yandexcloud.net/cloud-certs/CA.pem' bash scripts/pgcert.sh --force` (значение из .env имеет приоритет над переменной окружения)
 - автоматические бэкапы провайдера не заменяют собственные: данные покидают инфраструктуру провайдера только системой бэкапов проекта ([backups.md](./backups.md)).
 
 Смена провайдера сводится к обновлению переменных подключения в .env и сертификата (`pgcert.sh --force`), перенос данных выполняется дампом и восстановлением (скиллы postgresql-dump / postgresql-restore).

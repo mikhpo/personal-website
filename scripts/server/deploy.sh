@@ -17,11 +17,17 @@ project_root="$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")"
 readonly dotenv="$project_root/.env"
 readonly systemd_template="$project_root/scripts/server/systemd/personal-website.service.template"
 readonly worker_systemd_template="$project_root/scripts/server/systemd/personal-website-worker.service.template"
+readonly socket_template="$project_root/scripts/server/systemd/socket/personal-website.socket.template"
 readonly nginx_template="$project_root/scripts/server/nginx/personal-website.conf.template"
-readonly service_file="/etc/systemd/system/personal-website.service"
-readonly worker_service_file="/etc/systemd/system/personal-website-worker.service"
-readonly sites_available="/etc/nginx/sites-available/personal-website"
-# Версия совпадает с закрепленной в Dockerfile и CI.
+
+# Имя экземпляра - последний компонент пути рабочего каталога:
+# из него образуются имена юнитов, сокета и сайта nginx.
+WEBSITE_NAME="$(basename "$project_root")"
+readonly WEBSITE_NAME
+readonly service_file="/etc/systemd/system/${WEBSITE_NAME}.service"
+readonly worker_service_file="/etc/systemd/system/${WEBSITE_NAME}-worker.service"
+readonly socket_file="/etc/systemd/system/${WEBSITE_NAME}.socket"
+readonly sites_available="/etc/nginx/sites-available/$WEBSITE_NAME"
 readonly UV_VERSION=0.13.6
 cd "$project_root" || exit
 
@@ -71,7 +77,7 @@ function build_project() {
 }
 
 #######################################
-# Переустановить systemd-юнит и конфигурацию сайта nginx
+# Переустановить systemd-юниты и конфигурацию сайта nginx
 # из шаблонов репозитория (изменения шаблонов вступают
 # в силу вместе с деплоем).
 #######################################
@@ -79,13 +85,28 @@ function install_configs() {
     local user="${SUDO_USER:-$(id -un)}"
     export WORK_DIR="$project_root"
     export SERVICE_USER="$user"
+    export WEBSITE_NAME="$WEBSITE_NAME"
     export DOMAIN_NAME="$DOMAIN_NAME"
     export DJANGO_PORT="${DJANGO_PORT:-8000}"
     export STORAGE_ROOT="${STORAGE_ROOT:-$project_root/storage}"
-    envsubst "\$WORK_DIR \$SERVICE_USER" <"$systemd_template" | sudo tee "$service_file" >/dev/null
-    envsubst "\$WORK_DIR \$SERVICE_USER" <"$worker_systemd_template" | sudo tee "$worker_service_file" >/dev/null
-    envsubst "\$DOMAIN_NAME \$DJANGO_PORT \$STORAGE_ROOT" <"$nginx_template" | sudo tee "$sites_available" >/dev/null
-    sudo systemctl enable personal-website.service personal-website-worker.service
+    envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$systemd_template" | sudo tee "$service_file" >/dev/null
+    envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$worker_systemd_template" | sudo tee "$worker_service_file" >/dev/null
+    local site
+    site="$(envsubst "\$DOMAIN_NAME \$DJANGO_PORT \$STORAGE_ROOT" <"$nginx_template")"
+    if [ "${GUNICORN_BIND_MODE:-tcp}" = "socket" ]; then
+        site="$(printf '%s\n' "$site" \
+            | sed "s|^proxy_pass http://127.0.0.1:[0-9]*;|proxy_pass http://unix:/run/${WEBSITE_NAME}.sock;|")"
+        envsubst "\$WEBSITE_NAME" <"$socket_template" | sudo tee "$socket_file" >/dev/null
+    fi
+    printf '%s\n' "$site" | sudo tee "$sites_available" >/dev/null
+    case "${GUNICORN_BIND_MODE:-tcp}" in
+        socket)
+            sudo systemctl enable "${WEBSITE_NAME}.socket" "${WEBSITE_NAME}-worker.service"
+            ;;
+        *)
+            sudo systemctl enable "${WEBSITE_NAME}.service" "${WEBSITE_NAME}-worker.service"
+            ;;
+    esac
     sudo systemctl daemon-reload
 }
 

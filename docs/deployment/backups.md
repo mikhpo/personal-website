@@ -10,25 +10,25 @@
 BACKUP_TARGETS='yadisk:site-backup /mnt/backup'
 ```
 
-База данных и медиа копируются во все перечисленные места; пустое значение отключает бэкапирование (в режиме `--verify` считается ошибкой настройки).
+База данных и медиа копируются во все перечисленные места. Пустое значение отключает бэкапирование (в режиме `--verify` считается ошибкой настройки).
 
-Источник читается напрямую, без промежуточной копии на диск. База данных снимается дампом `pg_dump -Fc` в локальный каталог `${BACKUP_ROOT}/db/` с проверкой читаемости `pg_restore -l`. Клиент PostgreSQL уже входит в образ приложения (compose) или устанавливается на хост (systemd). Медиа копируются из хранилища напрямую: каталог `${STORAGE_ROOT}` при `STORAGE_TYPE=filesystem`, медиа-бакет при `STORAGE_TYPE=s3` (rclone remote `media`, собираемый из переменных `RCLONE_CONFIG_*`; rclone.conf для доступа к медиа-бакету не нужен).
+Источник читается напрямую, без промежуточной копии на диск. База данных снимается дампом `pg_dump -Fc` в локальный каталог `${BACKUP_ROOT}/db/` с проверкой читаемости `pg_restore -l`. Клиент PostgreSQL уже входит в образ приложения (compose) или устанавливается на хост (systemd). Медиа копируются из хранилища напрямую: каталог `${STORAGE_ROOT}` при `STORAGE_TYPE=filesystem`, медиа-бакет при `STORAGE_TYPE=s3` (rclone remote `media`, собираемый из переменных `RCLONE_CONFIG_*`, rclone.conf для доступа к медиа-бакету не нужен).
 
 ## 2. Адреса целей и новые способы
 
 Адрес цели - локальный путь (`/mnt/backup`) либо rclone-адрес (`remote:путь`, где remote настроен в rclone.conf хоста: Яндекс Диск, Google Drive, SFTP, S3). Раскладка внутри цели одинакова: дампы БД лежат в `db/`, медиа - в `storage/`.
 
-Новое место назначения не требует правок кода: это новый remote в rclone.conf или локальный путь в `BACKUP_TARGETS`. Remote настраивается на сервере один раз (`rclone config`; локальные диски remote не требуют). В Docker Compose команды бэкапов выполняются внутри контейнера application, rclone.conf монтируется или remotes собираются переменными `RCLONE_CONFIG_*`.
+Новое место назначения не требует правок кода: это новый remote в rclone.conf или локальный путь в `BACKUP_TARGETS`. Remote настраивается на сервере один раз (`rclone config`), локальные диски remote не требуют. В Docker Compose команды бэкапов выполняются внутри контейнера application, rclone.conf монтируется или remotes собираются переменными `RCLONE_CONFIG_*`.
 
 Новый инструмент копирования (если rclone перестанет устраивать) добавляется тремя шагами:
 
-1. модуль с функциями операций для адресов своего вида - по образцу [backend/backup/rclone.py](../../backend/backup/rclone.py): `push_dump`, `dumps`, `prune_dumps`, `has_fresh_dump`, `media_count`, `sync_media`, `pull_media`;
-2. ветка по виду адреса в этих функциях (например, адрес с префиксом инструмента направляется в его функции);
+1. модуль с функциями операций для адресов своего вида - по образцу [backend/backup/rclone.py](../../backend/backup/rclone.py): `push_dump`, `dumps`, `prune_dumps`, `has_fresh_dump`, `media_count`, `sync_media`, `pull_media`
+2. ветка по виду адреса в этих функциях (например, адрес с префиксом инструмента направляется в его функции)
 3. тесты нового инструмента на реальных операциях по образцу существующих в backend/backup/tests/.
 
 Переменные окружения (секция "Бэкапы" .env):
 
-- `BACKUP_TARGETS` - адреса целей;
+- `BACKUP_TARGETS` - адреса целей
 - `BACKUP_DB_RETENTION_DAYS` - срок хранения дампов.
 
 Шифрование бэкапов не используется (решение пользователя): инструменты с обязательным шифрованием (restic) не подходят, файлы в целях остаются обыными и читаются штатными средствами.
@@ -65,11 +65,12 @@ bash scripts/backup.sh restore_media <адрес>
 
 Основной механизм - cron хоста через [scripts/cronjobs.sh](../../scripts/cronjobs.sh) (добавляется установщиками): ежедневный запуск `backup` в 23:01 МСК, вывод - в `${LOGS_ROOT}/backup.log`. Время в crontab интерпретируется в системной таймзоне хоста - установщики фиксируют ее значением Europe/Moscow (scripts/server/setup.sh, scripts/docker/setup.sh). Добавление идемпотентно: повторный запуск не дублирует задачу в crontab.
 
-Альтернатива - systemd timer: он догоняет пропущенные при выключенном сервере запуски и пишет логи в journal. Механизмы равноправны, в scripts/ дублируется только cron. Юниты создаются вручную. Время OnCalendar, как и у cron, задается в системной таймзоне хоста.
+Альтернатива - systemd timer: он догоняет пропущенные при выключенном сервере запуски и пишет логи в journal. Механизмы равноправны, в scripts/ дублируется только cron. Юниты создаются вручную, их имена образуются от имени экземпляра (по умолчанию personal-website). Время OnCalendar, как и у cron, задается в системной таймзоне хоста.
 
 `/etc/systemd/system/personal-website-backup.service`:
 
 ```ini
+# personal-website - имя экземпляра по умолчанию, при другом имени экземпляра оно заменяется.
 [Unit]
 Description=personal-website backup (db + media)
 
@@ -98,6 +99,7 @@ WantedBy=timers.target
 
 ```bash
 sudo systemctl daemon-reload
+# personal-website - имя экземпляра по умолчанию, при другом имени экземпляра оно заменяется.
 sudo systemctl enable --now personal-website-backup.timer
 systemctl list-timers personal-website-backup.timer
 journalctl -u personal-website-backup.service --since today

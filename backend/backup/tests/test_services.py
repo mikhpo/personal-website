@@ -149,7 +149,7 @@ class TestMediaS3RestoreKeepsPublic(SimpleTestCase):
         """После restore_media объект читается анонимно по URL хранилища.
 
         rclone не переносит ACL, поэтому загрузки восстановления идут
-        с RCLONE_CONFIG_MEDIA_ACL=public-read; policy-серверы публичность
+        с RCLONE_CONFIG_MEDIA_ACL=public-read. Policy-серверы публичность
         дают политикой бакета. Анонимный запрос проверяет результат.
         """
         s3_options = settings.STORAGES["s3"]["OPTIONS"]

@@ -1,6 +1,5 @@
-# Конфигурация CI/CD для SourceCraft
-# Функционально повторяет имеющиеся GitHub Workflow с учетом ограничения не более 3 тасок на 1 рабочий процесс
-# Updated to support new monorepo structure with backend/ and frontend/ directories
+# Конфигурация CI/CD для SourceCraft. Функционально повторяет имеющиеся GitHub Workflow с учетом ограничения не более 3
+# тасок на 1 рабочий процесс
 
 # Определение событий-триггеров для запуска рабочих процессов.
 on:
@@ -36,9 +35,7 @@ workflows:
   # Статический анализ и линтинг
   lint-workflow:
     tasks:
-      # Выполнить проверки утилитами Python.
-      # Выполнить проверки утилитами Python.
-      # Версия uv совпадает с закрепленной в Dockerfile и CI.
+      # Выполнить проверки утилитами Python. Версия uv совпадает с закрепленной в Dockerfile и CI.
       - name: "python-check"
         cubes:
           - name: "ruff-mypy"
@@ -83,8 +80,8 @@ workflows:
             image: docker.io/library/python:3.13-bookworm
             script:
               - echo "Установка Node.js 22 из официального архива nodejs.org"
-              # require(ESM) для @babel/core 8 поддерживается с Node 22.12;
-              # версия совпадает с установленной на сервере деплоя.
+              # require(ESM) для @babel/core 8 поддерживается с Node 22.12; версия совпадает с установленной на сервере
+              # деплоя.
               - NODE_VERSION=22.23.4
               - ARCH=$(dpkg --print-architecture | sed 's/amd64/x64/')
               - curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${ARCH}.tar.xz" -o /tmp/node.tar.xz
@@ -102,15 +99,13 @@ workflows:
               - echo "Сборка React фронтенда"
               - npm install
               - npm run build
-              # openapi.yaml хранится в репозитории и обновляется вместе
-              # с изменениями сериализаторов; --exit-code превращает
-              # расхождение в ошибку сборки.
+              # openapi.yaml хранится в репозитории и обновляется вместе с изменениями сериализаторов; --exit-code
+              # превращает расхождение в ошибку сборки.
               - echo "Проверка актуальности OpenAPI-схемы бэкенда"
               - uv run --no-sync python backend/manage.py spectacular --file docs/schemas/openapi.yaml
               - git diff --exit-code -- docs/schemas/openapi.yaml
-              # api-schema.ts хранится в репозитории и обновляется вместе со схемой;
-              # если перегенерацию забыть, TypeScript проверяет код против
-              # устаревшей схемы, а --exit-code превращает расхождение в ошибку сборки.
+              # api-schema.ts хранится в репозитории и обновляется вместе со схемой; если перегенерацию забыть,
+              # TypeScript проверяет код против устаревшей схемы, а --exit-code превращает расхождение в ошибку сборки.
               - echo "Проверка актуальности типов API фронтенда"
               - npm run api-types
               - git diff --exit-code -- frontend/src/types/api-schema.ts
@@ -144,22 +139,38 @@ workflows:
       YC_CONTAINER_REGISTRY_ID: ${{ secrets.YC_CONTAINER_REGISTRY_ID }} # ID реестра контейнеров в Yandex Cloud
 
     tasks:
-      # Задача сборки Docker-образа
+      # Задача сборки Docker-образа. Кубы выполняются последовательно, состояние docker login между кубами не
+      # наследуется: каждый скриптовый куб авторизуется своими шагами. Регистрация binfmt кубом setup-qemu работает
+      # на уровне демона Docker и доступна последующим кубам.
       - name: "build-test-docker"
         cubes:
-          # Cube для сборки и отправки Docker-образа в реестр
+          # Установка эмуляции binfmt для сборки arm64 на amd64-воркере: издержки несет платформа, на выходе нативный
+          # код. node-builder закреплен за платформой сборщика (Dockerfile), поэтому фронтенд собирается один раз
+          # нативно.
+          - name: "setup-qemu"
+            action: docker/setup-qemu-action@v4
+
+          # Сборка manifest list с обеими платформами и публикация с тегом test в оба реестра одной сборкой: последующее
+          # перетегирование (docker buildx imagetools create) работает только внутри одного реестра и не переносит
+          # манифесты между Yandex Container Registry и Docker Hub. Аттестация provenance дает в индексе манифест без
+          # платформы, который Yandex Container Registry отклоняет с ошибкой "Cannot read manifest data" (пробный запуск
+          # 511).
+          #
+          # Вход в Yandex Container Registry выполняется по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня 2026
+          # года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
+          # Авторизованный ключ сервисного аккаунта хранится в секретах, IAM-токен выпускается на каждый запуск и живет
+          # 12 часов.
           - name: "build-and-push-image"
             image: docker.io/library/docker:latest
             script:
-              # Авторизация в Docker Hub
+              # Сборщик с драйвером docker-container создается заново: состояние CLI между кубами задачи не наследуется.
               - |
-                echo "Авторизация в Docker Hub"
-                echo "$DOCKER_PASSWORD" | \
-                docker login -u "$DOCKER_USERNAME" --password-stdin
+                echo "Создание buildx-сборщика"
+                docker buildx create --driver docker-container --use
 
-              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня
-              # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
-              # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
+              # Установка Yandex Cloud CLI, выпуск IAM-токена сервисного аккаунта и авторизация в Yandex Cloud
+              # Container Registry. Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы
+              # шагов.
               - |
                 echo "Установка curl и bash из репозитория Alpine"
                 apk add --no-cache curl bash >/dev/null
@@ -175,33 +186,27 @@ workflows:
                 echo "$IAM_TOKEN" | \
                 docker login --username iam --password-stdin cr.yandex
 
-              # Сборка Docker-образа с использованием Dockerfile из корня проекта
+              # Авторизация в Docker Hub
               - |
-                echo "Сборка Docker-образа приложения"
-                docker build \
-                  -t $DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG \
+                echo "Авторизация в Docker Hub"
+                echo "$DOCKER_PASSWORD" | \
+                docker login -u "$DOCKER_USERNAME" --password-stdin
+
+              # Сборка и публикация manifest list с обеими платформами
+              - |
+                echo "Сборка Docker-образа под linux/amd64 и linux/arm64"
+                docker buildx build \
+                  --platform linux/amd64,linux/arm64 \
+                  --provenance=false \
+                  --push \
+                  -t docker.io/$DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG \
+                  -t cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG \
                   -f Dockerfile .
 
-              # Тегирование образа для Yandex Cloud Container Registry
-              - |
-                echo "Тегирование Docker-образа для Yandex Cloud Container Registry"
-                docker tag \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG
-
-              # Отправка собранного образа в Docker Hub
-              - |
-                echo "Отправка Docker-образа в Docker Hub"
-                docker push \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG
-
-              # Отправка собранного образа в Yandex Cloud Container Registry
-              - |
-                echo "Отправка Docker-образа в Yandex Cloud Container Registry"
-                docker push \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG
-
-          # Cube для запуска тестов внутри Docker-контейнера
+          # Cube для запуска тестов внутри Docker-контейнера. Pull на amd64-воркере берет amd64-вариант манифеста. Образ
+          # для тестов вытягивается из Yandex Container Registry. Авторизация в Docker Hub в этом кубе нужна не pull, а
+          # перетегированию tested после тестов: шаги живут в одном кубе из-за ограничения платформы в три задачи на
+          # процесс.
           - name: "run-tests-in-container"
             image: docker.io/library/docker:latest
             script:
@@ -211,9 +216,9 @@ workflows:
                 echo "$DOCKER_PASSWORD" | \
                 docker login -u "$DOCKER_USERNAME" --password-stdin
 
-              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня
-              # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
-              # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
+              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта (см. комментарий куба
+              # build-and-push-image). Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы
+              # шагов.
               - |
                 echo "Установка curl и bash из репозитория Alpine"
                 apk add --no-cache curl bash >/dev/null
@@ -235,8 +240,8 @@ workflows:
                 docker pull \
                   cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG
 
-              # Запуск тестов внутри контейнера (на образе из Yandex Cloud).
-              # uv копируется в образ из официального образа на этапе сборки.
+              # Запуск тестов внутри контейнера (на образе из Yandex Cloud). uv копируется в образ из официального
+              # образа на этапе сборки.
               - |
                 echo "Запуск тестов внутри Docker-контейнера"
                 docker run --rm \
@@ -247,31 +252,20 @@ workflows:
                   cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG \
                   bash -c 'uv run --no-sync pytest'
 
-              # Присвоение тега "tested" образу после успешного прохождения тестов (Docker Hub)
+              # Присвоение тега "tested" на уровне манифеста после успешного прохождения тестов: docker tag с локальным
+              # образом развернул бы manifest list в одноархитектурный образ (Docker Hub)
               - |
                 echo "Тегирование Docker-образа как 'tested' для Docker Hub"
-                docker tag \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$TESTED_TAG
+                docker buildx imagetools create \
+                  -t docker.io/$DOCKER_USERNAME/$PROJECT_NAME:$TESTED_TAG \
+                  docker.io/$DOCKER_USERNAME/$PROJECT_NAME:$TEST_TAG
 
-              # Присвоение тега "tested" образу после успешного прохождения тестов (Yandex Cloud)
+              # Присвоение тега "tested" образу (Yandex Cloud)
               - |
                 echo "Тегирование Docker-образа как 'tested' для Yandex Cloud"
-                docker tag \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG
-
-              # Отправка протестированного образа в реестр (Docker Hub)
-              - |
-                echo "Отправка протестированного Docker-образа в Docker Hub"
-                docker push \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$TESTED_TAG
-
-              # Отправка протестированного образа в реестр (Yandex Cloud)
-              - |
-                echo "Отправка протестированного Docker-образа в Yandex Cloud Container Registry"
-                docker push \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG
+                docker buildx imagetools create \
+                  -t cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG \
+                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG
 
   # Релиз Docker-образа с тэгом latest
   release-workflow:
@@ -317,51 +311,26 @@ workflows:
                 echo "$IAM_TOKEN" | \
                 docker login --username iam --password-stdin cr.yandex
 
-              # Получение протестированного образа из Yandex Cloud Container Registry
-              - |
-                echo "Получение протестированного Docker-образа из Yandex Cloud Container Registry"
-                docker pull \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG
-
-              # Перетегирование протестированного образа как "latest" для Docker Hub
+              # Перетегирование протестированного образа как "latest" для Docker Hub на уровне манифеста: тег создается
+              # на тот же manifest list, образы не скачиваются
               - |
                 echo "Перетегирование Docker-образа как 'latest' для Docker Hub"
-                docker tag \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$LATEST_TAG
+                docker buildx imagetools create \
+                  -t docker.io/$DOCKER_USERNAME/$PROJECT_NAME:$LATEST_TAG \
+                  docker.io/$DOCKER_USERNAME/$PROJECT_NAME:$TESTED_TAG
 
               # Перетегирование протестированного образа как "latest" для Yandex Cloud
               - |
                 echo "Перетегирование Docker-образа как 'latest' для Yandex Cloud"
-                docker tag \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$LATEST_TAG
-
-              # Отправка релизного образа в Docker Hub
-              - |
-                echo "Отправка релизного Docker-образа в Docker Hub"
-                docker push \
-                  $DOCKER_USERNAME/$PROJECT_NAME:$LATEST_TAG
-
-              # Отправка релизного образа в Yandex Cloud Container Registry
-              - |
-                echo "Отправка релизного Docker-образа в Yandex Cloud Container Registry"
-                docker push \
-                  cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$LATEST_TAG
-
-              # Удаление старого тега из Yandex Cloud Container Registry
-              - |
-                echo "Удаление старого тега 'tested' из Yandex Cloud Container Registry"
-                docker rmi \
+                docker buildx imagetools create \
+                  -t cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$LATEST_TAG \
                   cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TESTED_TAG
 
-  # Синхронизация зеркал GitHub и SourceCraft
-  # python:3.13-bookworm содержит git и openssh-client; повторный запуск безопасен -
-  # при совпадении платформ скрипт завершается без действий
+  # Синхронизация зеркал GitHub и SourceCraft python:3.13-bookworm содержит git и openssh-client; повторный запуск
+  # безопасен - при совпадении платформ скрипт завершается без действий
   trunk-workflow:
-    # Приватный ключ деплой-ключа GitHub: доставляется в ssh-agent по stdin,
-    # файлы с ключами в кубе не создаются. Платформа определяется переменной
-    # SOURCECRAFT_CI: состояние собственного зеркала запрашивается из origin куба,
+    # Приватный ключ деплой-ключа GitHub: доставляется в ssh-agent по stdin, файлы с ключами в кубе не создаются.
+    # Платформа определяется переменной SOURCECRAFT_CI: состояние собственного зеркала запрашивается из origin куба,
     # поскольку checkout куба не обязан отражать положение ветки main
     env:
       SYNC_GITHUB_SSH_KEY: ${{ secrets.SYNC_GITHUB_SSH_KEY }}
@@ -381,7 +350,7 @@ workflows:
                 GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" python tools/sync_mirrors.py \
                   || echo "Синхронизация зеркал завершилась с ошибкой - работа конвейера не прервана. Подробности выше."
 
-  # Делой на VPS по SSH
+  # Деплой на VPS по SSH
   deploy-workflow:
     tasks:
       - name: "deploy-application"
@@ -393,8 +362,8 @@ workflows:
               host: ${{ secrets.SERVER_HOST }}
               username: ${{ secrets.SERVER_USER }}
               key: ${{ secrets.DEPLOY_SSH_KEY }}
-              # Таймаут удалённой команды: заливка статики в объектное хранилище
-              # при холодном старте может занимать десятки минут.
+              # Таймаут удалённой команды: заливка статики в объектное хранилище при холодном старте может занимать
+              # десятки минут.
               command_timeout: 30m
               script: |
                 cd ${{ secrets.PROJECT_DIR }}

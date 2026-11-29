@@ -21,12 +21,12 @@ def run_command(
     capture: bool = False,
     check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    """Запустить внешнюю команду и вернуть результат; отказ - CommandError.
+    """Запустить внешнюю команду и вернуть результат. Отказ - CommandError.
 
     Args:
         command (list[str]): Команда с аргументами.
         env (dict[str, str] | None): Дополнение к текущему окружению
-            (PG*-переменные для pg_dump/pg_restore, RCLONE_CONFIG_* для rclone);
+            (PG*-переменные для pg_dump/pg_restore, RCLONE_CONFIG_* для rclone).
             None - окружение наследуется без изменений.
         capture (bool): True - захватить вывод в result.stdout/stderr,
             False - вывод наследуется терминалом.
@@ -71,9 +71,9 @@ def pipe_commands(
     *,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Выполнить конвейер source | dest без временных файлов; отказ - CommandError.
+    """Выполнить конвейер source | dest без временных файлов. Отказ - CommandError.
 
-    Вывод источника передается получателю через канал в памяти; так дамп
+    Вывод источника передается получателю через канал в памяти. Так дамп
     цели попадает напрямую в pg_restore, не занимая диск.
 
     Завершение источника по SIGPIPE при успешном получателе ошибкой не
@@ -86,10 +86,10 @@ def pipe_commands(
         dest (list[str]): Команда получателя, читающая поток из stdin
             (например, pg_restore).
         env (dict[str, str] | None): Дополнение к текущему окружению обоих
-            процессов; None - окружение наследуется без изменений.
+            процессов. None - окружение наследуется без изменений.
 
     Returns:
-        subprocess.CompletedProcess[str]: Результат получателя; stdout/stderr
+        subprocess.CompletedProcess[str]: Результат получателя. Stdout/stderr
         захвачены.
 
     Raises:

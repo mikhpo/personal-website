@@ -1,7 +1,11 @@
 # syntax=docker/dockerfile:1
 
-# Этап 1: Сборка Node.js для фронтенда React
-FROM node:22-bookworm AS node-builder
+# Этап 1: Сборка Node.js для фронтенда React.
+# Результат стадии (dist и webpack-stats.json) не зависит от архитектуры,
+# поэтому стадия закреплена за платформой сборщика: в мультиархитектурной
+# сборке фронтенд собирается один раз нативно, а не под эмуляцией
+# для каждой платформы.
+FROM --platform=$BUILDPLATFORM node:22-bookworm AS node-builder
 
 # Создать каталог для проекта и перейти в него.
 WORKDIR /app
@@ -25,12 +29,12 @@ RUN npm run build
 # Этап 2: Приложение Python
 FROM python:3.14-trixie
 
-# Обновление и установка общих системных пакетов.
+# Установка общих системных пакетов. Патчи безопасности
+# приходят с пересборками базового образа.
 # Версия утилит PostgreSQL должна совпадать с версией кластера.
 ENV POSTGRES_VERSION=17
 
 RUN apt-get update && \
-    apt-get upgrade -y && \
     apt-get install -y \
     curl \
     gnupg \

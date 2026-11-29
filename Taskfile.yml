@@ -5,7 +5,7 @@ dotenv: ['.env']
 vars:
   COMPOSE_CMD:
     sh: docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose"
-  # Флаг --wait поддерживается Docker Compose V2; для V1 подставляется пустое значение.
+  # Флаг --wait поддерживается Docker Compose V2. Для V1 подставляется пустое значение.
   COMPOSE_WAIT:
     sh: docker compose version >/dev/null 2>&1 && echo "--wait" || echo ""
 
@@ -38,20 +38,24 @@ tasks:
       Интерпретатор Python запускается через uv из виртуального окружения проекта.
       Перед запуском сервера применяются миграции базы данных и собираются статические файлы.
       Сервер PostgreSQL запускается в контейнере через Docker Compose.
-      Повторный запуск завершает зависший экземпляр сервера,
-      занимающий порт DJANGO_PORT (по умолчанию 8000).
+      Повторный запуск завершает только процессы manage.py runserver,
+      слушающие порт DJANGO_PORT (по умолчанию 8000): другие слушатели
+      порта не затрагиваются.
     preconditions:
       - test -f compose.yaml
       - test -f .env
     env:
       POSTGRES_HOST: localhost
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - "{{.COMPOSE_CMD}} up -d postgres"
       - "{{.COMPOSE_CMD}} ps"
       - uv run python ./backend/manage.py migrate
       - uv run python ./backend/manage.py collectstatic --noinput
-      - lsof -t -i :${DJANGO_PORT:-8000} -sTCP:LISTEN | xargs kill 2>/dev/null || true
+      - |
+        for pid in $(lsof -t -i :${DJANGO_PORT:-8000} -sTCP:LISTEN 2>/dev/null); do
+          ps -p "$pid" -o args= | grep -q "manage.py runserver" && kill "$pid" || true
+        done
       - uv run python ./backend/manage.py runserver ${DJANGO_PORT:-8000}
 
   worker:
@@ -92,7 +96,7 @@ tasks:
     env:
       POSTGRES_HOST: localhost
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - "{{.COMPOSE_CMD}} up -d postgres"
       - "{{.COMPOSE_CMD}} ps"
       - uv run python ./backend/manage.py makemigrations
@@ -172,10 +176,10 @@ tasks:
       - test -f .env
     env:
       POSTGRES_HOST: localhost
-      AWS_S3_ENDPOINT_URL: http://127.0.0.1:9000
+      AWS_S3_ENDPOINT_URL: http://127.0.0.1:{{.S3_PORT | default "9000"}}
       WEBPACK_LOADER_CACHE: 'False'
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - |
         services="postgres"
         if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres s3"; fi
@@ -198,7 +202,7 @@ tasks:
     env:
       POSTGRES_HOST: localhost
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - |
         services="postgres"
         if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres s3"; fi
@@ -219,7 +223,7 @@ tasks:
     env:
       POSTGRES_HOST: postgres
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - "{{.COMPOSE_CMD}} up -d application postgres"
       - "{{.COMPOSE_CMD}} ps"
       - "{{.COMPOSE_CMD}} exec application npm test"
@@ -255,10 +259,10 @@ tasks:
     env:
       POSTGRES_HOST: postgres
       DOMAIN_NAME: '{{.DOMAIN_NAME | default "localhost"}}'
-      AWS_S3_ENDPOINT_URL: http://127.0.0.1:9000
+      AWS_S3_ENDPOINT_URL: http://127.0.0.1:{{.S3_PORT | default "9000"}}
     cmds:
       - task: dev-cert
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - "{{.COMPOSE_CMD}} up -d {{.COMPOSE_WAIT}} application postgres nginx s3"
       - "{{.COMPOSE_CMD}} ps"
       - uv run pytest ./tests {{.CLI_ARGS}}
@@ -448,10 +452,12 @@ tasks:
     desc: Остановить контейнеры и удалить остановленные контейнеры, тома и сети
     summary: |
       Аналог команды `docker compose down`: останавливает запущенные контейнеры, удаляет контейнеры, тома и сети.
+      Флаг --profile "*" добавляет в модель сервисы неактивных профилей, поэтому
+      останавливаются и контейнеры, поднятые явным именем сервиса (nginx, s3).
     preconditions:
       - test -f compose.yaml
     cmds:
-      - "{{.COMPOSE_CMD}} down --remove-orphans --volumes"
+      - '{{.COMPOSE_CMD}} --profile "*" down --remove-orphans --volumes'
 
   postgres:
     desc: Запустить контейнер PostgreSQL
@@ -511,7 +517,7 @@ tasks:
     env:
       POSTGRES_HOST: localhost
     cmds:
-      - defer: "{{.COMPOSE_CMD}} down"
+      - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - "{{.COMPOSE_CMD}} up -d postgres"
       - "{{.COMPOSE_CMD}} ps"
       - uv run python backend/manage.py makemigrations --dry-run --check
@@ -524,34 +530,66 @@ tasks:
       - find . | grep -E "(/__pycache__$|\.pyc$|\.pyo$)" | xargs rm -rf
 
   stop-containers:
-    desc: Остановить все запущенные контейнеры
+    desc: Остановить контейнеры проекта Compose
     summary: |
-      Эквивалент команды docker stop для всех запущенных в данный момент контейнеров (docker ps -a).
+      Останавливает контейнеры проекта Compose, включая сервисы неактивных профилей.
+      Команда ограничена текущим проектом: имя проекта Compose выводится из каталога,
+      поэтому контейнеры других экземпляров и проектов на хосте не затрагиваются.
+    preconditions:
+      - test -f compose.yaml
+      - test -f .env
     cmds:
-      - docker ps -a
-      - docker stop $(docker ps -a -q) 2>/dev/null || true
-      - docker ps -a
+      - '{{.COMPOSE_CMD}} --profile "*" ps -a'
+      - '{{.COMPOSE_CMD}} --profile "*" stop'
+      - '{{.COMPOSE_CMD}} --profile "*" ps -a'
 
   remove-containers:
-    desc: Остановить все запущенные контейнеры
+    desc: Остановить и удалить контейнеры проекта Compose
     summary: |
-      Эквивалент команды docker rm для всех запущенных в данный момент контейнеров (docker ps -a).
+      Останавливает и удаляет контейнеры проекта Compose, включая сервисы
+      неактивных профилей. Томы сохраняются. Команда ограничена текущим проектом:
+      имя проекта Compose выводится из каталога, поэтому контейнеры других
+      экземпляров и проектов на хосте не затрагиваются.
+    preconditions:
+      - test -f compose.yaml
+      - test -f .env
+    cmds:
+      - '{{.COMPOSE_CMD}} --profile "*" ps -a'
+      - '{{.COMPOSE_CMD}} --profile "*" down --remove-orphans'
+      - '{{.COMPOSE_CMD}} --profile "*" ps -a'
+
+  containers-list:
+    desc: Показать все контейнеры Docker машины
+    summary: |
+      Вспомогательная задача prune-volumes: печатает список контейнеров
+      до запроса подтверждения.
     cmds:
       - docker ps -a
-      - docker stop $(docker ps -a -q) 2>/dev/null || true
-      - docker rm $(docker ps -a -q) 2>/dev/null || true
-      - docker ps -a
+
+  volumes-list:
+    desc: Показать все тома Docker машины
+    summary: |
+      Вспомогательная задача prune-volumes: печатает список томов
+      до запроса подтверждения.
+    cmds:
+      - docker volume ls
 
   prune-volumes:
     desc: Удалить все тома Docker
     summary: |
-      Удаляет все тома Docker, включая именованные.
-      Перед удалением останавливает все контейнеры.
-      Полезно для полной очистки данных контейнеров.
+      Удаляет все тома Docker машины, включая именованные, и останавливает
+      все контейнеры. Затрагивает данные других проектов хоста, поэтому перед
+      удалением показывает списки контейнеров и томов и запрашивает
+      подтверждение. Полезно для полной очистки данных контейнеров.
+    deps:
+      - task: containers-list
+      - task: volumes-list
+    prompt: |
+      Будут остановлены все контейнеры машины и удалены все тома Docker,
+      включая тома с данными других проектов. Продолжить?
     cmds:
-      - docker volume ls
-      - task: stop-containers
-      - docker volume rm -f $(docker volume ls -q) 2>/dev/null || true
+      - docker stop $(docker ps -a -q)
+      - docker volume rm -f $(docker volume ls -q)
       - docker volume ls
 
   pre-commit:

@@ -20,7 +20,7 @@ sudo apt-get install -y nginx certbot
 
 ### Конфигурация сайта проекта
 
-Файл /etc/nginx/sites-available/personal-website устанавливается scripts/server/setup.sh из шаблона scripts/server/nginx/personal-website.conf.template. Подстановка значений выполняется утилитой envsubst (пакет gettext-base) по списку переменных:
+Файл сайта /etc/nginx/sites-available/personal-website устанавливается scripts/server/setup.sh из шаблона scripts/server/nginx/personal-website.conf.template. Имя экземпляра - последний компонент пути рабочего каталога (по умолчанию personal-website), из него образуется и имя файла сайта, и путь сокета. Подстановка значений выполняется утилитой envsubst (пакет gettext-base) по списку переменных:
 
 ```bash
 envsubst "$DOMAIN_NAME $DJANGO_PORT $STORAGE_ROOT" \
@@ -53,6 +53,7 @@ server {
     client_max_body_size 50m;
 
     location /media/ {
+        # personal-website - имя экземпляра по умолчанию, при другом имени экземпляра путь заменяется.
         alias /srv/personal-website/storage/;
     }
 
@@ -70,21 +71,24 @@ server {
 
 Location /media/ раздает медиафайлы filesystem-хранилища напрямую с диска: alias указывает на каталог STORAGE_ROOT, и nginx читает файлы сам, не задействуя воркеры приложения (при STORAGE_TYPE=s3 медиа отдает объектное хранилище, и этот location молча не совпадает ни с одним запросом). Чтобы раздача работала, каталог STORAGE_ROOT и файлы в нем должны быть читаемы пользователю nginx (www-data): приложение создает файлы с правами 644 и каталоги 755 по умолчанию, чего достаточно. Контейнерный nginx раздает медиа так же - каталог хранилища монтируется прямо в прокси (раздел 3).
 
-При запуске приложения в systemd-режиме с unix-сокетом адресация меняется на `proxy_pass http://unix:/run/personal-website.sock`, остальные директивы конфигурации сайта не меняются (вариант сокета - [application.md](./application.md), раздел 4).
+При запуске приложения в systemd-режиме с unix-сокетом адресация меняется на `proxy_pass http://unix:/run/personal-website.sock`, остальные директивы конфигурации сайта не меняются (вариант сокета - [application.md](./application.md), раздел 4). Замену в отрендеренной конфигурации выполняют скрипты установки и деплоя (scripts/server/setup.sh и scripts/server/deploy.sh) при `GUNICORN_BIND_MODE=socket` из .env.
 
 Включение конфигурации сайта:
 
 ```bash
+# Файл сайта носит имя экземпляра: personal-website - значение по умолчанию.
 sudo ln -sfn /etc/nginx/sites-available/personal-website /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+Ссылка создается для файла сайта своего экземпляра. Оба шага выполняет setup.sh.
 
 ### Первичный выпуск сертификата (двухфазный)
 
 nginx не стартует с директивой ssl_certificate, указывающей на несуществующий файл, поэтому сертификат выпускается до включения HTTPS-блока. Порядок такой:
 
-1. ставится временная конфигурация сайта - только сервер HTTP с location /.well-known/acme-challenge/ (шаблон scripts/server/nginx/acme-bootstrap.conf.template); прочие запросы получают 503;
-2. выпускается сертификат (команда ниже);
+1. ставится временная конфигурация сайта - только сервер HTTP с location /.well-known/acme-challenge/ (шаблон scripts/server/nginx/acme-bootstrap.conf.template). Прочие запросы получают 503.
+2. выпускается сертификат (команда ниже).
 3. временная конфигурация заменяется полной и nginx перезагружается.
 
 scripts/server/setup.sh выполняет все три фазы автоматически.

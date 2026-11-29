@@ -1,0 +1,11 @@
+# Имя экземпляра подставляется при установке из последнего компонента пути рабочего каталога: по умолчанию это personal-website.
+[Unit]
+Description=${WEBSITE_NAME} (Django, Gunicorn) socket
+
+[Socket]
+ListenStream=/run/${WEBSITE_NAME}.sock
+SocketGroup=www-data
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

@@ -26,8 +26,8 @@ class ArticleDetailView(DetailView):
     def get_queryset(self) -> QuerySet[Article]:
         """Возвращает все статьи.
 
-        Фильтрация по public выполняется в списке (см. ArticleViewSet);
-        детальный просмотр доступен всем.
+        Фильтрация по public выполняется в списке (см. ArticleViewSet).
+        Детальный просмотр доступен всем.
         """
         return Article.objects.all()
 

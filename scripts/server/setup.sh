@@ -2,8 +2,8 @@
 #
 # Скрипт для первоначальной настройки сервера под systemd-развертывание:
 # приложение под Gunicorn, обратный прокси nginx и сертификаты certbot
-# в операционной системе хоста (DEPLOY_MODE=systemd). Выполняется один раз;
-# повторный запуск безопасен. Для обновления приложения использовать
+# в операционной системе хоста (DEPLOY_MODE=systemd). Выполняется один раз.
+# Повторный запуск безопасен. Для обновления приложения использовать
 # scripts/deploy.sh. Рецепты развертывания - docs/deployment/application.md
 # и docs/deployment/proxy.md.
 
@@ -15,12 +15,17 @@ project_root="$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")"
 readonly dotenv="$project_root/.env"
 readonly systemd_template="$project_root/scripts/server/systemd/personal-website.service.template"
 readonly worker_systemd_template="$project_root/scripts/server/systemd/personal-website-worker.service.template"
+readonly socket_template="$project_root/scripts/server/systemd/socket/personal-website.socket.template"
 readonly nginx_template="$project_root/scripts/server/nginx/personal-website.conf.template"
 readonly nginx_bootstrap_template="$project_root/scripts/server/nginx/acme-bootstrap.conf.template"
-# Определение параметров установки.
-readonly WEBSITE_NAME="personal-website"
+
+# Имя экземпляра - последний компонент пути рабочего каталога:
+# из него образуются имена юнитов, сокета и сайта nginx.
+WEBSITE_NAME="$(basename "$project_root")"
+readonly WEBSITE_NAME
 readonly service_file="/etc/systemd/system/${WEBSITE_NAME}.service"
 readonly worker_service_file="/etc/systemd/system/${WEBSITE_NAME}-worker.service"
+readonly socket_file="/etc/systemd/system/${WEBSITE_NAME}.socket"
 readonly sites_available="/etc/nginx/sites-available/$WEBSITE_NAME"
 readonly sites_enabled="/etc/nginx/sites-enabled/$WEBSITE_NAME"
 readonly certbot_webroot="/var/www/certbot"
@@ -28,7 +33,6 @@ cd "$project_root" || exit
 
 readonly POSTGRES_VERSION=17
 readonly NODE_VERSION=22
-# Версия совпадает с закрепленной в Dockerfile и CI.
 readonly UV_VERSION=0.13.6
 
 #######################################
@@ -74,7 +78,7 @@ function check_deploy_mode() {
 #######################################
 # Установить системные пакеты.
 # rclone требуется для целей бэкапов (локальные каталоги, облачные
-# диски); gettext - компиляция каталогов переводов (msgfmt) и envsubst
+# диски). Gettext - компиляция каталогов переводов (msgfmt) и envsubst
 # для рендеринга шаблонов конфигураций.
 #######################################
 function install_packages() {
@@ -175,8 +179,8 @@ function create_data_directories() {
 
 #######################################
 # Установить зависимости проекта и собрать фронтенд.
-# uv создает виртуальное окружение в каталоге проекта (.venv);
-# dev-зависимости на сервер не устанавливаются.
+# uv создает виртуальное окружение в каталоге проекта (.venv).
+# Dev-зависимости на сервер не устанавливаются.
 #######################################
 function install_project_dependencies() {
     echo "Установка зависимостей Node.js и сборка фронтенда..."
@@ -199,17 +203,29 @@ function fetch_postgres_cert() {
 
 #######################################
 # Установить systemd-юниты приложения и воркера
-# фоновых задач из шаблонов
+# фоновых задач из шаблонов, режим привязки
+# выбирает состав включаемых юнитов
 # (рецепт - docs/deployment/application.md и worker.md).
 #######################################
 function install_systemd_unit() {
     local user="${SUDO_USER:-$(id -un)}"
     export WORK_DIR="$project_root"
     export SERVICE_USER="$user"
-    envsubst "\$WORK_DIR \$SERVICE_USER" <"$systemd_template" | sudo tee "$service_file" >/dev/null
-    envsubst "\$WORK_DIR \$SERVICE_USER" <"$worker_systemd_template" | sudo tee "$worker_service_file" >/dev/null
+    export WEBSITE_NAME="$WEBSITE_NAME"
+    envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$systemd_template" | sudo tee "$service_file" >/dev/null
+    envsubst "\$WORK_DIR \$SERVICE_USER \$WEBSITE_NAME" <"$worker_systemd_template" | sudo tee "$worker_service_file" >/dev/null
     sudo systemctl daemon-reload
-    sudo systemctl enable personal-website.service personal-website-worker.service
+    case "${GUNICORN_BIND_MODE:-tcp}" in
+        socket)
+            # В сокетном режиме приложение активируется сокетом, поэтому
+            # в загрузку включаются юниты сокета и воркера, но не юнит приложения.
+            envsubst "\$WEBSITE_NAME" <"$socket_template" | sudo tee "$socket_file" >/dev/null
+            sudo systemctl enable --now "${WEBSITE_NAME}.socket" "${WEBSITE_NAME}-worker.service"
+            ;;
+        *)
+            sudo systemctl enable "${WEBSITE_NAME}.service" "${WEBSITE_NAME}-worker.service"
+            ;;
+    esac
 }
 
 #######################################
@@ -271,8 +287,15 @@ function install_nginx_site() {
     export DOMAIN_NAME="$DOMAIN_NAME"
     export DJANGO_PORT="${DJANGO_PORT:-8000}"
     export STORAGE_ROOT="${STORAGE_ROOT:-$project_root/storage}"
-    envsubst "\$DOMAIN_NAME \$DJANGO_PORT \$STORAGE_ROOT" \
-        <"$nginx_template" | sudo tee "$sites_available" >/dev/null
+    local site
+    site="$(envsubst "\$DOMAIN_NAME \$DJANGO_PORT \$STORAGE_ROOT" <"$nginx_template")"
+    # В сокетном режиме адресация приложения меняется на unix-сокет
+    # (см. docs/deployment/proxy.md, раздел 2).
+    if [ "${GUNICORN_BIND_MODE:-tcp}" = "socket" ]; then
+        site="$(printf '%s\n' "$site" \
+            | sed "s|^proxy_pass http://127.0.0.1:[0-9]*;|proxy_pass http://unix:/run/${WEBSITE_NAME}.sock;|")"
+    fi
+    printf '%s\n' "$site" | sudo tee "$sites_available" >/dev/null
     sudo nginx -t
     sudo systemctl reload nginx
 }
@@ -282,7 +305,14 @@ function install_nginx_site() {
 # бэкапа на расписание в cron.
 #######################################
 function start_services() {
-    sudo systemctl restart personal-website.service personal-website-worker.service
+    case "${GUNICORN_BIND_MODE:-tcp}" in
+        socket)
+            sudo systemctl restart "${WEBSITE_NAME}.socket" "${WEBSITE_NAME}-worker.service"
+            ;;
+        *)
+            sudo systemctl restart "${WEBSITE_NAME}.service" "${WEBSITE_NAME}-worker.service"
+            ;;
+    esac
     bash "$project_root/scripts/cronjobs.sh"
 }
 
@@ -292,7 +322,7 @@ function start_services() {
 # (аналог docker compose ps контейнерного развертывания).
 #######################################
 function show_services_status() {
-    sudo systemctl status personal-website.service personal-website-worker.service nginx.service certbot.timer --no-pager || true
+    sudo systemctl status "${WEBSITE_NAME}.service" "${WEBSITE_NAME}-worker.service" nginx.service certbot.timer --no-pager || true
 }
 
 #######################################

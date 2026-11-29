@@ -1,32 +1,26 @@
-# Общая конфигурация логирования для всех сервисов.
-# Docker собирает stdout/stderr контейнеров в driver json-file
-# с ротацией по размеру: не более 3 файлов по 10 МБ на контейнер.
-# Детальные логи приложения дополнительно пишутся в volume (см. сервис application).
+# Общая конфигурация логирования для всех сервисов. Docker собирает stdout/stderr контейнеров в driver json-file с
+# ротацией по размеру: не более 3 файлов по 10 МБ на контейнер. Детальные логи приложения дополнительно пишутся в volume
+# (см. сервис application).
 x-logging: &default-logging
   driver: "json-file"
   options:
     max-size: "10m"
     max-file: "3"
 
-# Инфраструктурные сервисы подключаются собственными профилями:
-# postgres, s3, nginx (обратный прокси с раздачей медиа
-# filesystem-хранилища). Пустое значение COMPOSE_PROFILES означает,
-# что все инфраструктурные сервисы внешние (managed-БД, удаленное S3,
-# хостовый обратный прокси), и поднимается только приложение.
+# Инфраструктурные сервисы подключаются собственными профилями: postgres, s3, nginx (обратный прокси с раздачей медиа
+# filesystem-хранилища). Пустое значение COMPOSE_PROFILES означает, что все инфраструктурные сервисы внешние
+# (managed-БД, удаленное S3, хостовый обратный прокси), и поднимается только приложение.
 services:
-  # Веб-сайт на Django. Запускается либо через Gunicorn, либо через команду runserver.
-  # Способ запуска и параметры запуска определяются скриптом entrypoint.sh.
+  # Веб-сайт на Django. Запускается либо через Gunicorn, либо через команду runserver. Способ запуска и параметры
+  # запуска определяются скриптом entrypoint.sh.
   application:
     image: ${DOCKER_REGISTRY:-docker.io}/mikhpo/personal_website:latest
-    platform: "linux/amd64"
     build:
       context: .
       dockerfile: ./Dockerfile
       tags:
         - mikhpo/personal_website:latest
         - ghcr.io/mikhpo/personal-website:latest
-      platforms:
-        - "linux/amd64"
     environment:
       - STORAGE_ROOT=/srv/website/storage
       - STATIC_ROOT=/srv/website/static
@@ -34,18 +28,15 @@ services:
       - LOGS_ROOT=/srv/website/logs
       - TEMP_ROOT=/srv/website/temp
     env_file: .env
-    # Порт приложения публикуется постоянно, но только на localhost хоста:
-    # этого требует хостовый обратный прокси (nginx) при внешних БД и хранилище.
-    # При контейнерном nginx публикация безвредна: прокси обращается
-    # к приложению по внутренней сети Compose, а порт недоступен с других
-    # хостов. Контейнерный порт равен хостовому: приложение внутри контейнера
-    # слушает тот же DJANGO_PORT (entrypoint.sh), поэтому обе стороны
-    # публикации следуют переменной одинаково.
+    # Порт приложения публикуется постоянно, но только на localhost хоста: этого требует хостовый обратный прокси
+    # (nginx) при внешних БД и хранилище. При контейнерном nginx публикация безвредна: прокси обращается к приложению по
+    # внутренней сети Compose, а порт недоступен с других хостов. Контейнерный порт равен хостовому: приложение внутри
+    # контейнера слушает тот же DJANGO_PORT (entrypoint.sh), поэтому обе стороны публикации следуют переменной
+    # одинаково.
     ports:
       - "127.0.0.1:${DJANGO_PORT:-8000}:${DJANGO_PORT:-8000}"
-    # Доступ к сервисам операционной системы хоста (systemd-PostgreSQL,
-    # хостовый nginx) с Linux: имя host.docker.internal на Linux из коробки
-    # не разрешается без этой записи.
+    # Доступ к сервисам операционной системы хоста (systemd-PostgreSQL, хостовый nginx) с Linux: имя
+    # host.docker.internal на Linux из коробки не разрешается без этой записи.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -55,39 +46,36 @@ services:
       - ${LOGS_ROOT:-./logs/}:/srv/website/logs:rw
       - ${TEMP_ROOT:-./temp/}:/srv/website/temp:rw
       - ./htmlcov/:/srv/website/htmlcov:rw
-      # SSL-сертификат PostgreSQL.
-      # Source: путь на хосте (POSTGRES_SSL_CERT_HOST_PATH, либо POSTGRES_SSL_ROOT_CERT_PATH).
-      # Target: путь в контейнере, который читает Django (POSTGRES_SSL_ROOT_CERT_PATH).
+      # SSL-сертификат PostgreSQL. Source: путь на хосте (POSTGRES_SSL_CERT_HOST_PATH, либо
+      # POSTGRES_SSL_ROOT_CERT_PATH). Target: путь в контейнере, который читает Django (POSTGRES_SSL_ROOT_CERT_PATH).
       - type: bind
         source: ${POSTGRES_SSL_CERT_HOST_PATH:-${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}}
         target: ${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}
         read_only: true
-    # Порядок запуска относительно PostgreSQL и S3-сервера не задаётся через depends_on:
-    # эти сервисы относятся к собственным профилям (postgres, s3) и могут
-    # отсутствовать в текущем окружении, поэтому готовность ожидается скриптом
-    # entrypoint.sh (функция wait_for_port).
+    # Порядок запуска относительно PostgreSQL и S3-сервера не задаётся через depends_on: эти сервисы относятся к
+    # собственным профилям (postgres, s3) и могут отсутствовать в текущем окружении, поэтому готовность ожидается
+    # скриптом entrypoint.sh (функция wait_for_port).
     restart: always
     logging: *default-logging
     healthcheck:
+      # Приложение начинает слушать порт после миграций и collectstatic: окно start_period исключает этот старт из
+      # подсчета неудачных проверок.
       test: ["CMD", "curl", "-f", "http://localhost:${DJANGO_PORT:-8000}/health/"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 60s
     develop:
       watch:
         - action: rebuild
           path: .
 
-  # Потребитель фоновых задач huey.
-  # Запускается тем же образом и скриптом entrypoint.sh: переменная
-  # RUN_MODE=worker переключает старт с веб-сервера на run_huey.
-  # Схему базы данных и таблицы очереди создает сервис application,
-  # поэтому воркер стартует только после его готовности (healthcheck).
-  # HTTP воркер не обслуживает, поэтому порты и healthcheck не нужны,
-  # супервизию выполняет restart.
+  # Потребитель фоновых задач huey. Запускается тем же образом и скриптом entrypoint.sh: переменная RUN_MODE=worker
+  # переключает старт с веб-сервера на run_huey. Схему базы данных и таблицы очереди создает сервис application, поэтому
+  # воркер стартует только после его готовности (healthcheck). HTTP воркер не обслуживает, поэтому порты и healthcheck
+  # не нужны, супервизию выполняет restart.
   worker:
     image: ${DOCKER_REGISTRY:-docker.io}/mikhpo/personal_website:latest
-    platform: "linux/amd64"
     depends_on:
       application:
         condition: service_healthy
@@ -110,17 +98,15 @@ services:
         source: ${POSTGRES_SSL_CERT_HOST_PATH:-${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}}
         target: ${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}
         read_only: true
-    # on-failure вместо always: в immediate-режиме DEBUG воркер завершается
-    # успехом с сообщением и не должен перезапускаться.
+    # on-failure вместо always: в immediate-режиме DEBUG воркер завершается успехом с сообщением и не должен
+    # перезапускаться.
     restart: on-failure
     logging: *default-logging
 
-  # Обратный прокси nginx: HTTPS, проксирование приложения
-  # и раздача медиа filesystem-хранилища напрямую с диска (location /media/,
-  # каталог хранилища монтируется в прокси read-only - запросы медиа
-  # не нагружают воркеры приложения). Конфигурация рендерится официальным
-  # образом из шаблона nginx/personal-website.conf.template (envsubst
-  # только по переменным окружения; переменные самого nginx не затрагиваются).
+  # Обратный прокси nginx: HTTPS, проксирование приложения и раздача медиа filesystem-хранилища напрямую с диска
+  # (location /media/, каталог хранилища монтируется в прокси read-only - запросы медиа не нагружают воркеры
+  # приложения). Конфигурация рендерится официальным образом из шаблона nginx/personal-website.conf.template (envsubst
+  # обрабатывает только переменные окружения, переменные самого nginx не затрагиваются).
   nginx:
     profiles: ["nginx"]
     image: nginx:1.29-alpine
@@ -136,23 +122,24 @@ services:
       - ./nginx/letsencrypt:/etc/letsencrypt:ro
       - ./nginx/acme-webroot:/var/www/certbot:rw
     restart: always
-    # Расширенная ротация логов прокси относительно других сервисов:
-    # access log nginx - первичный источник для расследования инцидентов
-    # доступа (IP, путь, статус каждого запроса).
+    # Расширенная ротация логов прокси относительно других сервисов: access log nginx - первичный источник для
+    # расследования инцидентов доступа (IP, путь, статус каждого запроса).
     logging:
       driver: "json-file"
       options:
         max-size: "50m"
         max-file: "5"
     healthcheck:
+      # nginx считается здоровым, только когда приложение отвечает: на старте стека прокси возвращает 502, пока
+      # приложение применяет миграции. start_period исключает это окно из подсчета неудачных проверок.
       test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1/health/"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 60s
 
-  # Выпуск и продление сертификатов Let's Encrypt. Сервис не работает
-  # постоянно: команды запускаются через docker compose run --rm certbot ...
-  # Профиль certbot активируется только явным именем сервиса в команде run.
+  # Выпуск и продление сертификатов Let's Encrypt. Сервис не работает постоянно: команды запускаются через docker
+  # compose run --rm certbot ... Профиль certbot активируется только явным именем сервиса в команде run.
   certbot:
     profiles: ["certbot"]
     image: certbot/certbot:latest
@@ -161,11 +148,9 @@ services:
       - ./nginx/acme-webroot:/var/www/certbot:rw
     logging: *default-logging
 
-  # Кластер PostgreSQL для веб-сайта. База данных создается автоматически.
-  # Сервис предназначен для окружений, где база данных не предоставляется
-  # внешним сервисом (managed-кластер или systemd-PostgreSQL на хосте).
-  # Поднимается при активном профиле postgres (флаг --profile postgres,
-  # переменная COMPOSE_PROFILES или явное имя сервиса в команде up).
+  # Кластер PostgreSQL для веб-сайта. База данных создается автоматически. Сервис предназначен для окружений, где база
+  # данных не предоставляется внешним сервисом (managed-кластер или systemd-PostgreSQL на хосте). Поднимается при
+  # активном профиле postgres (флаг --profile postgres, переменная COMPOSE_PROFILES или явное имя сервиса в команде up).
   postgres:
     profiles: ["postgres"]
     image: postgres:17
@@ -174,11 +159,11 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB}
     env_file: .env
-    # Порт публикуется только на localhost хоста: внешний доступ к базе
-    # данных не предусмотрен, подключаются приложение и утилиты
-    # администрирования на самом хосте.
+    # Порт публикуется только на localhost хоста: внешний доступ к базе данных не предусмотрен, подключаются приложение
+    # и утилиты администрирования на самом хосте. Контейнерный порт постоянный, потому что образ PostgreSQL всегда
+    # слушает 5432 внутри. Хостовый порт сдвигается переменной POSTGRES_PORT при нескольких экземплярах на одном хосте.
     ports:
-      - "127.0.0.1:${POSTGRES_PORT}:${POSTGRES_PORT}"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data:rw
     restart: always
@@ -189,29 +174,26 @@ services:
       timeout: 5s
       retries: 5
 
-  # S3-совместимое объектное хранилище RustFS. Предназначено для окружений,
-  # где объектное хранилище не предоставляется внешним сервисом (удаленный
-  # S3 или локальный каталог при STORAGE_TYPE=filesystem).
-  # Поднимается при активном профиле s3 (флаг --profile s3,
-  # переменная COMPOSE_PROFILES или явное имя сервиса в команде up).
+  # S3-совместимое объектное хранилище RustFS. Предназначено для окружений, где объектное хранилище не предоставляется
+  # внешним сервисом (удаленный S3 или локальный каталог при STORAGE_TYPE=filesystem). Поднимается при активном профиле
+  # s3 (флаг --profile s3, переменная COMPOSE_PROFILES или явное имя сервиса в команде up).
   s3:
     profiles: ["s3"]
-    # Образ следует плавающему latest: изменения RustFS приходят своевременно,
-    # регрессии сервера ловят S3-тесты прогона STORAGE_TYPE=s3. Ключи серверу
-    # передаются теми же переменными, что и приложению
-    # (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY), без дефолтов: пустой ключ
-    # не даст серверу стартовать с явной ошибкой вместо расхождения ключей
-    # с приложением. Бакет и политику публичной раздачи создает entrypoint
-    # приложения (manage.py init_s3, правило собственности).
+    # Образ следует плавающему latest: изменения RustFS приходят своевременно, регрессии сервера ловят S3-тесты прогона
+    # STORAGE_TYPE=s3. Ключи серверу передаются теми же переменными, что и приложению
+    # (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY), без дефолтов: пустой ключ не даст серверу стартовать с явной ошибкой
+    # вместо расхождения ключей с приложением. Бакет и политику публичной раздачи создает entrypoint приложения
+    # (manage.py init_s3, правило собственности).
     image: rustfs/rustfs:latest
     environment:
       - RUSTFS_ACCESS_KEY=${AWS_ACCESS_KEY_ID}
       - RUSTFS_SECRET_KEY=${AWS_SECRET_ACCESS_KEY}
-    # Порты API (9000) и веб-консоли (9001) публикуются только на localhost
-    # хоста: внешний доступ к объектному хранилищу не предусмотрен.
+    # Порты API (9000) и веб-консоли (9001) публикуются только на localhost хоста: внешний доступ к объектному хранилищу
+    # не предусмотрен. Хостовые порты сдвигаются переменными S3_PORT и S3_CONSOLE_PORT при нескольких экземплярах на
+    # одном хосте. Внутри сети Compose адрес всегда s3:9000.
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
     volumes:
       - s3-data:/data:rw
     restart: always

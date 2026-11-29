@@ -33,7 +33,7 @@ class GalleryHomeView(TemplateView):
     def get_context_data(self, **kwargs) -> dict:
         """Добавить поисковый запрос и альбомы в контекст.
 
-        Поисковый запрос попадает в пропы SearchForm и AlbumList; набор
+        Поисковый запрос попадает в пропы SearchForm и AlbumList. Набор
         альбомов фильтруется на клиенте через API (?search=).
         """
         context = super().get_context_data(**kwargs)
@@ -67,8 +67,8 @@ class AlbumDetailView(DetailView):
     def get_queryset(self) -> QuerySet[Album]:
         """Возвращает все альбомы.
 
-        Фильтрация по public выполняется в списках (см. AlbumViewSet);
-        детальный просмотр доступен всем.
+        Фильтрация по public выполняется в списках (см. AlbumViewSet).
+        Детальный просмотр доступен всем.
         """
         return Album.objects.all()
 
@@ -102,8 +102,8 @@ class PhotoDetailView(DetailView):
     def get_queryset(self) -> QuerySet[Photo]:
         """Возвращает все фотографии.
 
-        Фильтрация по public выполняется в списках (см. PhotoViewSet);
-        детальный просмотр доступен всем.
+        Фильтрация по public выполняется в списках (см. PhotoViewSet).
+        Детальный просмотр доступен всем.
         """
         return Photo.objects.all()
 

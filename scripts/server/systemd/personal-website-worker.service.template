@@ -1,8 +1,9 @@
+# Имя экземпляра подставляется при установке из последнего компонента пути рабочего каталога: по умолчанию это personal-website.
 [Unit]
-Description=personal-website worker (Django, huey)
+Description=${WEBSITE_NAME} worker (Django, huey)
 # Схему базы данных и таблицы очереди создает веб-юнит в ExecStartPre,
 # поэтому воркер стартует после него.
-After=network-online.target personal-website.service
+After=network-online.target ${WEBSITE_NAME}.service
 Wants=network-online.target
 
 [Service]

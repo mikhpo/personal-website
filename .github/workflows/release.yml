@@ -1,70 +1,199 @@
-# Опубликовать образ контейнера основного сервиса в несколько реестров:
+# Собрать, протестировать и опубликовать образ контейнера основного сервиса в несколько реестров:
 # - GitHub Container registry
 # - Docker Hub
+# Запуск по пуше в main (в том числе от trunk-sync после merge на SourceCraft) и вручную: релиз собирает текущий main,
+# тестирует обе платформы и публикует теги tested и latest.
 name: Release image
 
 on:
-  # Выполняется после того, как закрыт Pull Request в ветку "main",
-  # если изменения в файлах не касаются только путей из перечня исключений.
-  pull_request:
-    types:
-      - closed
+  push:
     branches:
       - main
-  # Может быть запущено вручную.
   workflow_dispatch:
 
+# Последовательные релизы: параллельные сборки одного тега latest не должны перезаписывать друг друга.
+concurrency:
+  group: release-image
+  cancel-in-progress: false
+
 env:
-  TESTED_TAG: tested
-  LATEST_TAG: latest
-  TESTED_IMAGE_NAME: ghcr.io/${{ github.repository }}:${TESTED_TAG}
-  GITHUB_RELEASE_IMAGE_NAME: ghcr.io/${{ github.repository }}:${LATEST_TAG}
-  DOCKER_RELEASE_IMAGE_NAME: ${{ github.repository }}:${LATEST_TAG}
+  DEBUG: True
+  SECRET_KEY: ${{ secrets.SECRET_KEY }}
+  PROJECT_NAME: personal_website
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  POSTGRES_DB: personal_website
+  POSTGRES_PORT: 5432
+  LANG: ru_RU.utf8
+  PYTHON_VERSION: "3.14"
+  STORAGE_TYPE: filesystem
+  TEST_IMAGE_NAME: ghcr.io/${{ github.repository }}:test
+  TESTED_IMAGE_NAME: ghcr.io/${{ github.repository }}:tested
+  GITHUB_RELEASE_IMAGE_NAME: ghcr.io/${{ github.repository }}:latest
+  DOCKERHUB_TEST_IMAGE_NAME: docker.io/${{ secrets.DOCKER_USERNAME }}/personal_website:test
+  DOCKERHUB_TESTED_IMAGE_NAME: docker.io/${{ secrets.DOCKER_USERNAME }}/personal_website:tested
+  DOCKERHUB_RELEASE_IMAGE_NAME: docker.io/${{ secrets.DOCKER_USERNAME }}/personal_website:latest
 
 jobs:
 
-  # Перетегировать протестированный образ и опубликовать его в Docker Hub и GHCR.
-  retag_and_push_image:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
-    name: Retag and push tested Docker image to Docker Hub and GHCR
+  # Сборка manifest list с обеими платформами и публикация с временным тегом test в оба реестра: теги tested и latest
+  # присваиваются только после тестов. Тег test попадает в каждый реестр сразу при сборке, потому что последующее
+  # перетегирование (docker buildx imagetools create) работает только внутри одного реестра и не переносит манифесты
+  # между GHCR и Docker Hub.
+  build_docker_image:
+    name: Build Docker image
     runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      contents: read
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Получение тестового образа из GHCR
-      - name: Pull test image from GitHub Container Registry
-        run: |
-          docker pull ${{ env.TESTED_IMAGE_NAME }}
-
-      # Перетегирование тестового образа как "latest" для GHCR.
-      - name: Retag and push image for GitHub Container Registry
-        run: |
-          docker tag ${{ env.TESTED_IMAGE_NAME }} ${{ env.GITHUB_RELEASE_IMAGE_NAME }}
-          docker push ${{ env.GITHUB_RELEASE_IMAGE_NAME }}
-
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      # Перетегирование тестового образа как "latest" для Docker Hub.
-      - name: Retag and push image for Docker Hub
-        run: |
-          docker tag ${{ env.TESTED_IMAGE_NAME }} ${{ env.DOCKER_RELEASE_IMAGE_NAME }}
-          docker push ${{ env.DOCKER_RELEASE_IMAGE_NAME }}
-
-      # Удаление старого тега из GHCR
-      - name: Delete tested tag from GHCR
-        uses: dataaxiom/ghcr-cleanup-action@v1
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v7
         with:
-          token: ${{ secrets.GHCR_DELETE_TOKEN }}
-          delete-tags: ${{ env.TESTED_TAG }}
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # Аттестация provenance дает в индексе манифест без платформы: для паритета манифестов с SourceCraft она не
+          # прикрепляется.
+          provenance: false
+          tags: |
+            ${{ env.TEST_IMAGE_NAME }}
+            ${{ env.DOCKERHUB_TEST_IMAGE_NAME }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Тестирование контейнеризованного приложения на матрице нативных раннеров amd64 и arm64: каждый при pull получает
+  # свой вариант манифеста из реестра. Образ для тестов вытягивается из GHCR: сборка того же запуска уже отправила его
+  # туда, а вход выполняется автоматическим GITHUB_TOKEN без отдельных секретов.
+  test_docker_container:
+    name: Test in Docker container (${{ matrix.runner }})
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+      fail-fast: false
+    runs-on: ${{ matrix.runner }}
+    needs: build_docker_image
+    services:
+      postgres: &postgres_service
+        image: postgres
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+    # Используется IP-адрес шлюза Docker-сети - обычно это 172.17.0.1.
+      POSTGRES_HOST: "172.17.0.1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull Docker image from GHCR
+        run: docker pull ${{ env.TEST_IMAGE_NAME }}
+
+      # Ожидание готовности сервиса PostgreSQL перед запуском тестов. Этот шаг необходим, чтобы убедиться, что база
+      # данных доступна для приложения.
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..10}; do
+            pg_isready -h ${{ env.POSTGRES_HOST }} -p ${{ env.POSTGRES_PORT }} && break
+            sleep 2
+          done
+
+      - name: Run tests inside Docker container
+        run: |
+          docker run --rm \
+            --env SECRET_KEY="${{ secrets.SECRET_KEY }}" \
+            --env POSTGRES_USER=${{ env.POSTGRES_USER }} \
+            --env POSTGRES_PASSWORD=${{ env.POSTGRES_PASSWORD }} \
+            --env POSTGRES_DB=${{ env.POSTGRES_DB }} \
+            --env POSTGRES_HOST=${{ env.POSTGRES_HOST }} \
+            --entrypoint "" \
+            ${{ env.TEST_IMAGE_NAME }} \
+            /bin/bash -c "\
+              uv run --no-sync python backend/manage.py collectstatic --noinput && \
+              uv run --no-sync pytest \
+            "
+
+  # Публикация тегов tested и latest на уровне манифеста после тестов обеих платформ. Задание ждет обе ноги матрицы.
+  # Docker tag с локальным образом не используется, чтобы не разворачивать manifest list в одноархитектурный образ.
+  publish_image:
+    name: Publish tested and latest images
+    runs-on: ubuntu-latest
+    needs: test_docker_container
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Publish tested image for GitHub Container Registry
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.TESTED_IMAGE_NAME }} \
+            ${{ env.TEST_IMAGE_NAME }}
+
+      - name: Publish tested image for Docker Hub
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.DOCKERHUB_TESTED_IMAGE_NAME }} \
+            ${{ env.DOCKERHUB_TEST_IMAGE_NAME }}
+
+      - name: Publish latest image for GitHub Container Registry
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.GITHUB_RELEASE_IMAGE_NAME }} \
+            ${{ env.TESTED_IMAGE_NAME }}
+
+      - name: Publish latest image for Docker Hub
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.DOCKERHUB_RELEASE_IMAGE_NAME }} \
+            ${{ env.DOCKERHUB_TESTED_IMAGE_NAME }}

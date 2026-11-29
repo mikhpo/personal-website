@@ -26,7 +26,7 @@ def count_lines(result: subprocess.CompletedProcess[str]) -> int:
             со списком объектов (rclone lsf).
 
     Returns:
-        int: Количество непустых строк stdout; для вывода
+        int: Количество непустых строк stdout. Для вывода
         "img1.jpg\\nimg2.jpg\\n" вернет 2.
 
     Example:
@@ -122,7 +122,7 @@ def media_count(address: str) -> int:
         address (str): Адрес хранилища цели.
 
     Returns:
-        int: Количество объектов; 0 также при недоступном storage/.
+        int: Количество объектов. 0 также при недоступном storage/.
     """
     result = run_command(
         ["rclone", "lsf", "--recursive", "--files-only", f"{address}/storage"],

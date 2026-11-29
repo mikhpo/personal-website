@@ -113,7 +113,7 @@ class TestCustomFileSystemStorage(SimpleTestCase):
     def test_concurrent_saves_same_name_keep_content_intact(self) -> None:
         """Параллельная запись в одно имя не смешивает содержимое.
 
-        Каждый воркер пишет блок с уникальным байтом; замещение выполняется
+        Каждый воркер пишет блок с уникальным байтом. Замещение выполняется
         одной операцией replace над уникальным временным файлом воркера,
         поэтому итоговое содержимое обязано совпадать с одним из блоков.
         Исключения воркеров собираются через future.result(): потерянный
@@ -358,7 +358,7 @@ class TestCustomS3Storage(SimpleTestCase):
     def test_replace_keeps_object_public(self) -> None:
         """Объект после replace читается анонимно по base_url.
 
-        CopyObject без ACL делает копию приватной; replace обязан переносить
+        CopyObject без ACL делает копию приватной. Метод replace обязан переносить
         публичность: на object-ACL-провайдерах - параметром ACL, на
         policy-серверах - политикой бакета на префикс медиа.
         """

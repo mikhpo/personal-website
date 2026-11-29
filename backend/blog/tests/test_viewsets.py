@@ -336,7 +336,7 @@ class TestArticleViewSet(APITestCase):
         self.assertEqual(response.data["title"], self.article3.title)
 
     def test_create_article_with_m2m(self) -> None:
-        """Staff создает статью со связями M2M; автор проставляется автоматически."""
+        """Staff создает статью со связями M2M. Автор проставляется автоматически."""
         self.client.force_authenticate(user=self.staff_user)
         url = "/api/blog/articles/"
         data = {

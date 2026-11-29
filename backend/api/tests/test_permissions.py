@@ -85,7 +85,7 @@ class TestIsPublicOrAuthor(APITestCase):
         """Тест запрета write-методов для аутентифицированного не-staff.
 
         Запись (создание/изменение/удаление) объектов доступна только
-        администраторам; Комментарии регулируются отдельным permission.
+        администраторам. Комментарии регулируются отдельным permission.
         """
         for method in ["POST", "PUT", "PATCH", "DELETE"]:
             with self.subTest(method=method):
@@ -118,7 +118,7 @@ class TestIsPublicOrAuthor(APITestCase):
     def test_has_object_permission_safe_methods_private_object_any_user(self) -> None:
         """Чтение приватного объекта разрешено любому пользователю.
 
-        Безопасные методы (GET/HEAD/OPTIONS) разрешены всегда; видимость
+        Безопасные методы (GET/HEAD/OPTIONS) разрешены всегда. Видимость
         публичных объектов в списках регулируется на уровне get_queryset() view.
         """
         request = MockRequest(user=self.other_user, method="GET")

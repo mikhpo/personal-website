@@ -445,7 +445,7 @@ class CustomFileSystemStorage(BaseStorageMixin, FileSystemStorage):
 class CustomS3Storage(BaseStorageMixin, S3Boto3Storage):
     """Расширенная S3 система хранения с дополнительными методами для работы с файлами.
 
-    Методы принимают имена относительно корня хранилища; ключи бакета
+    Методы принимают имена относительно корня хранилища. Ключи бакета
     нормализуются с префиксом location (_normalize_name) - без него прямые
     вызовы boto3 адресовали бы корень бакета вместо префикса media/.
     """
@@ -822,7 +822,7 @@ class CustomS3Storage(BaseStorageMixin, S3Boto3Storage):
         dst_key = self._normalize_s3_path(dst_key)
 
         try:
-            # Копируем объект с новым ключом; без явного ACL копия становится
+            # Копируем объект с новым ключом. Без явного ACL копия становится
             # приватной, и смена альбома скрывала бы фото от посетителей
             copy_source = {"Bucket": self.bucket_name, "Key": self._normalize_name(src_key)}
             self.connection.meta.client.copy_object(
@@ -887,7 +887,7 @@ class CustomS3Storage(BaseStorageMixin, S3Boto3Storage):
             src_key = self._get_relative_name(src_str).lstrip("/")
             src_key = self._normalize_s3_path(src_key)
 
-            # Копируем объект с новым ключом; ACL удерживает копию публичной,
+            # Копируем объект с новым ключом. ACL удерживает копию публичной,
             # как и оригинал, загруженный через сайт
             copy_source = {"Bucket": self.bucket_name, "Key": self._normalize_name(src_key)}
             self.connection.meta.client.copy_object(

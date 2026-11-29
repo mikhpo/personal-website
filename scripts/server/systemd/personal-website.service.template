@@ -1,5 +1,6 @@
+# Имя экземпляра подставляется при установке из последнего компонента пути рабочего каталога: по умолчанию это personal-website.
 [Unit]
-Description=personal-website (Django, Gunicorn)
+Description=${WEBSITE_NAME} (Django, Gunicorn)
 After=network-online.target
 Wants=network-online.target
 
