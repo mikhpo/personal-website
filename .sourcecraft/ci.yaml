@@ -167,7 +167,8 @@ workflows:
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
                 echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
-                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                yc config profile create sa-ci
+                yc config set service-account-key /tmp/sa-key.json
                 IAM_TOKEN=$(yc iam create-token)
                 rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
@@ -220,7 +221,8 @@ workflows:
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
                 echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
-                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                yc config profile create sa-ci
+                yc config set service-account-key /tmp/sa-key.json
                 IAM_TOKEN=$(yc iam create-token)
                 rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
@@ -307,7 +309,8 @@ workflows:
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
                 echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
-                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                yc config profile create sa-ci
+                yc config set service-account-key /tmp/sa-key.json
                 IAM_TOKEN=$(yc iam create-token)
                 rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
