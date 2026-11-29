@@ -161,6 +161,8 @@ workflows:
               # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
               # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка curl и bash из репозитория Alpine"
+                apk add --no-cache curl bash >/dev/null
                 echo "Установка Yandex Cloud CLI"
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
@@ -212,6 +214,8 @@ workflows:
               # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
               # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка curl и bash из репозитория Alpine"
+                apk add --no-cache curl bash >/dev/null
                 echo "Установка Yandex Cloud CLI"
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
@@ -297,6 +301,8 @@ workflows:
               # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
               # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка curl и bash из репозитория Alpine"
+                apk add --no-cache curl bash >/dev/null
                 echo "Установка Yandex Cloud CLI"
                 curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
                 echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
