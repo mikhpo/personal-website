@@ -140,7 +140,7 @@ workflows:
       TESTED_TAG: "tested" # Тег для протестированного образа
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }} # Имя пользователя Docker Hub
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }} # Пароль пользователя Docker Hub
-      YC_OAUTH_TOKEN: ${{ secrets.YC_OAUTH_TOKEN }} # OAuth токен для Yandex Cloud
+      YC_SA_CREDENTIALS: ${{ secrets.YC_SA_CREDENTIALS }} # Авторизованный ключ сервисного аккаунта Yandex Cloud (JSON)
       YC_CONTAINER_REGISTRY_ID: ${{ secrets.YC_CONTAINER_REGISTRY_ID }} # ID реестра контейнеров в Yandex Cloud
 
     tasks:
@@ -157,11 +157,20 @@ workflows:
                 echo "$DOCKER_PASSWORD" | \
                 docker login -u "$DOCKER_USERNAME" --password-stdin
 
-              # Авторизация в Yandex Cloud Container Registry
+              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня
+              # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
+              # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка Yandex Cloud CLI"
+                curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
+                echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
+                echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
+                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                IAM_TOKEN=$(yc iam create-token)
+                rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
-                echo "$YC_OAUTH_TOKEN" | \
-                docker login --username oauth --password-stdin cr.yandex
+                echo "$IAM_TOKEN" | \
+                docker login --username iam --password-stdin cr.yandex
 
               # Сборка Docker-образа с использованием Dockerfile из корня проекта
               - |
@@ -199,11 +208,20 @@ workflows:
                 echo "$DOCKER_PASSWORD" | \
                 docker login -u "$DOCKER_USERNAME" --password-stdin
 
-              # Авторизация в Yandex Cloud Container Registry
+              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня
+              # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
+              # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка Yandex Cloud CLI"
+                curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
+                echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
+                echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
+                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                IAM_TOKEN=$(yc iam create-token)
+                rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
-                echo "$YC_OAUTH_TOKEN" | \
-                docker login --username oauth --password-stdin cr.yandex
+                echo "$IAM_TOKEN" | \
+                docker login --username iam --password-stdin cr.yandex
 
               # Получение тестового образа из реестра (Yandex Cloud как основной)
               - |
@@ -258,7 +276,7 @@ workflows:
       LATEST_TAG: "latest" # Тег для релизного образа
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }} # Имя пользователя Docker Hub
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }} # Пароль пользователя Docker Hub
-      YC_OAUTH_TOKEN: ${{ secrets.YC_OAUTH_TOKEN }} # OAuth токен для Yandex Cloud
+      YC_SA_CREDENTIALS: ${{ secrets.YC_SA_CREDENTIALS }} # Авторизованный ключ сервисного аккаунта Yandex Cloud (JSON)
       YC_CONTAINER_REGISTRY_ID: ${{ secrets.YC_CONTAINER_REGISTRY_ID }} # ID реестра контейнеров в Yandex Cloud
 
     tasks:
@@ -275,11 +293,20 @@ workflows:
                 echo "$DOCKER_PASSWORD" | \
                 docker login -u "$DOCKER_USERNAME" --password-stdin
 
-              # Авторизация в Yandex Cloud Container Registry
+              # Авторизация в Yandex Cloud Container Registry по IAM-токену сервисного аккаунта: Яндекс Облако с 1 июня
+              # 2026 года не принимает новые OAuth-токены Яндекс ID, а срок жизни выданных ранее токенов - один год.
+              # Шаг объединяет выпуск токена и вход: переменная IAM_TOKEN не переживает границы шагов.
               - |
+                echo "Установка Yandex Cloud CLI"
+                curl -sL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -i /usr/local -n
+                echo "Создание IAM-токена из авторизованного ключа сервисного аккаунта"
+                echo "$YC_SA_CREDENTIALS" > /tmp/sa-key.json
+                export YC_SERVICE_ACCOUNT_KEY_FILE=/tmp/sa-key.json
+                IAM_TOKEN=$(yc iam create-token)
+                rm /tmp/sa-key.json
                 echo "Авторизация в Yandex Cloud Container Registry"
-                echo "$YC_OAUTH_TOKEN" | \
-                docker login --username oauth --password-stdin cr.yandex
+                echo "$IAM_TOKEN" | \
+                docker login --username iam --password-stdin cr.yandex
 
               # Получение протестированного образа из Yandex Cloud Container Registry
               - |
