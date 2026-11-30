@@ -173,19 +173,21 @@ curl -sk https://localhost/media/<файл>
 
 Сценарий сочетает хостовый nginx с объектным хранилищем RustFS в compose-проекте проекта: nginx хоста завершает TLS, раздает префиксы медиа и статики из бакета и проксирует приложение, а профили `nginx` и `certbot` проекта не используются. Хранилище остается закрытым для интернета: файлы посетители получают через домен сайта.
 
-Сайт рендерится из шаблона nginx/host/personal-website-s3.conf.template переменными DOMAIN_NAME, DJANGO_PORT и S3_BUCKET (имя бакета из AWS_STORAGE_BUCKET_NAME):
+Сайт рендерится из шаблона nginx/host/personal-website-s3.conf.template переменными DOMAIN_NAME, DJANGO_PORT и S3_BUCKET (имя бакета из AWS_STORAGE_BUCKET_NAME), а также S3_BIND_IP и S3_PORT (IP-адрес и порт публикации RustFS на хосте, те же значения, что используют сервисы Compose):
 
 ```bash
 set -a
 . ./.env
 set +a
 export S3_BUCKET="$AWS_STORAGE_BUCKET_NAME"
-envsubst '$DOMAIN_NAME $DJANGO_PORT $S3_BUCKET' \
+export S3_BIND_IP="${S3_BIND_IP:-127.0.0.1}"
+export S3_PORT="${S3_PORT:-9000}"
+envsubst '$DOMAIN_NAME $DJANGO_PORT $S3_BUCKET $S3_PORT $S3_BIND_IP' \
     < nginx/host/personal-website-s3.conf.template \
     | sudo tee /etc/nginx/sites-available/<имя экземпляра>
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Префиксы `/media/` и `/static/` проксируются на порт API RustFS (`127.0.0.1:${S3_PORT}`), анонимное чтение объектов обеспечивает политика бакета, создаваемая `manage.py init_s3`. Чтобы адреса медиа и статики строились через домен сайта, задается переменная `AWS_S3_CUSTOM_DOMAIN` (подробности - в [storage.md](./storage.md)); при переезде на внешнее S3 значение очищается.
+Префиксы `/media/` и `/static/` проксируются на адрес и порт публикации API RustFS (`${S3_BIND_IP}:${S3_PORT}`), анонимное чтение объектов обеспечивает политика бакета, создаваемая `manage.py init_s3`. Чтобы адреса медиа и статики строились через домен сайта, задается переменная `AWS_S3_CUSTOM_DOMAIN` (подробности - в [storage.md](./storage.md)); при переезде на внешнее S3 значение очищается.
 
 Сертификаты и их продление выполняются как в разделе 2: certbot на хосте методом webroot.
