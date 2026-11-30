@@ -20,7 +20,7 @@ sudo apt-get install -y nginx certbot
 
 ### Конфигурация сайта проекта
 
-Файл сайта /etc/nginx/sites-available/personal-website устанавливается scripts/server/setup.sh из шаблона scripts/server/nginx/personal-website.conf.template. Имя экземпляра - последний компонент пути рабочего каталога (по умолчанию personal-website), из него образуется и имя файла сайта, и путь сокета. Подстановка значений выполняется утилитой envsubst (пакет gettext-base) по списку переменных:
+Файл сайта /etc/nginx/sites-available/personal-website устанавливается scripts/server/setup.sh из шаблона nginx/host/personal-website.conf.template. Имя экземпляра - последний компонент пути рабочего каталога (по умолчанию personal-website), из него образуется и имя файла сайта, и путь сокета. Подстановка значений выполняется утилитой envsubst (пакет gettext-base) по списку переменных:
 
 ```bash
 envsubst "$DOMAIN_NAME $DJANGO_PORT $STORAGE_ROOT" \
@@ -87,7 +87,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 nginx не стартует с директивой ssl_certificate, указывающей на несуществующий файл, поэтому сертификат выпускается до включения HTTPS-блока. Порядок такой:
 
-1. ставится временная конфигурация сайта - только сервер HTTP с location /.well-known/acme-challenge/ (шаблон scripts/server/nginx/acme-bootstrap.conf.template). Прочие запросы получают 503.
+1. ставится временная конфигурация сайта - только сервер HTTP с location /.well-known/acme-challenge/ (шаблон nginx/host/acme-bootstrap.conf.template). Прочие запросы получают 503.
 2. выпускается сертификат (команда ниже).
 3. временная конфигурация заменяется полной и nginx перезагружается.
 
@@ -134,7 +134,7 @@ sudo certbot certonly --dns-cloudflare \
 
 ## 3. Рецепт nginx + certbot в Docker Compose
 
-Прокси подключается профилем nginx (`COMPOSE_PROFILES=nginx` или `docker compose --profile nginx up`). Сервис использует официальный образ nginx. Конфигурация рендерится из шаблона [nginx/personal-website.conf.template](../../nginx/personal-website.conf.template) самим образом (envsubst по переменным окружения DOMAIN_NAME и DJANGO_PORT). Она повторяет конфигурацию хостового варианта: редирект HTTP -> HTTPS, webroot для проверок ACME, `location /media/` с alias на примонтированный каталог хранилища (`STORAGE_ROOT` подключается в прокси read-only) и proxy_pass на сервис application. Каталог nginx/letsencrypt с журналами и сертификатами - bind mount, переживает `docker compose down -v`.
+Прокси подключается профилем nginx (`COMPOSE_PROFILES=nginx` или `docker compose --profile nginx up`). Сервис использует официальный образ nginx. Конфигурация рендерится из шаблона [nginx/compose/personal-website.conf.template](../../nginx/compose/personal-website.conf.template) самим образом (envsubst по переменным окружения DOMAIN_NAME и DJANGO_PORT). Она повторяет конфигурацию хостового варианта: редирект HTTP -> HTTPS, webroot для проверок ACME, `location /media/` с alias на примонтированный каталог хранилища (`STORAGE_ROOT` подключается в прокси read-only) и proxy_pass на сервис application. Каталог nginx/letsencrypt с журналами и сертификатами - bind mount, переживает `docker compose down -v`.
 
 До первого выпуска сертификата nginx не стартует: директива ssl_certificate указывает на файл, которого еще нет. Поэтому первичный выпуск выполняется standalone-методом до подъема стека - certbot поднимает собственный HTTP-сервер на порту 80:
 
@@ -173,7 +173,7 @@ curl -sk https://localhost/media/<файл>
 
 Сценарий сочетает хостовый nginx с объектным хранилищем RustFS в compose-проекте проекта: nginx хоста завершает TLS, раздает префиксы медиа и статики из бакета и проксирует приложение, а профили `nginx` и `certbot` проекта не используются. Хранилище остается закрытым для интернета: файлы посетители получают через домен сайта.
 
-Сайт рендерится из шаблона scripts/server/nginx/personal-website-s3.conf.template переменными DOMAIN_NAME, DJANGO_PORT и S3_BUCKET (имя бакета из AWS_STORAGE_BUCKET_NAME):
+Сайт рендерится из шаблона nginx/host/personal-website-s3.conf.template переменными DOMAIN_NAME, DJANGO_PORT и S3_BUCKET (имя бакета из AWS_STORAGE_BUCKET_NAME):
 
 ```bash
 set -a
@@ -181,7 +181,7 @@ set -a
 set +a
 export S3_BUCKET="$AWS_STORAGE_BUCKET_NAME"
 envsubst '$DOMAIN_NAME $DJANGO_PORT $S3_BUCKET' \
-    < scripts/server/nginx/personal-website-s3.conf.template \
+    < nginx/host/personal-website-s3.conf.template \
     | sudo tee /etc/nginx/sites-available/<имя экземпляра>
 sudo nginx -t && sudo systemctl reload nginx
 ```

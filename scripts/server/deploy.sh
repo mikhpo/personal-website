@@ -18,7 +18,7 @@ readonly dotenv="$project_root/.env"
 readonly systemd_template="$project_root/scripts/server/systemd/personal-website.service.template"
 readonly worker_systemd_template="$project_root/scripts/server/systemd/personal-website-worker.service.template"
 readonly socket_template="$project_root/scripts/server/systemd/socket/personal-website.socket.template"
-readonly nginx_template="$project_root/scripts/server/nginx/personal-website.conf.template"
+readonly nginx_template="$project_root/nginx/host/personal-website.conf.template"
 
 # Имя экземпляра - последний компонент пути рабочего каталога:
 # из него образуются имена юнитов, сокета и сайта nginx.

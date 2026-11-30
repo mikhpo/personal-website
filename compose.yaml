@@ -105,8 +105,8 @@ services:
 
   # Обратный прокси nginx: HTTPS, проксирование приложения и раздача медиа filesystem-хранилища напрямую с диска
   # (location /media/, каталог хранилища монтируется в прокси read-only - запросы медиа не нагружают воркеры
-  # приложения). Конфигурация рендерится официальным образом из шаблона nginx/personal-website.conf.template (envsubst
-  # обрабатывает только переменные окружения, переменные самого nginx не затрагиваются).
+  # приложения). Конфигурация рендерится официальным образом из шаблона nginx/compose/personal-website.conf.template
+  # (envsubst обрабатывает только переменные окружения, переменные самого nginx не затрагиваются).
   nginx:
     profiles: ["nginx"]
     image: nginx:1.29-alpine
@@ -117,7 +117,7 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
-      - ./nginx/personal-website.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/compose/personal-website.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${STORAGE_ROOT:-./storage/}:/srv/media:ro
       - ./nginx/letsencrypt:/etc/letsencrypt:ro
       - ./nginx/acme-webroot:/var/www/certbot:rw
