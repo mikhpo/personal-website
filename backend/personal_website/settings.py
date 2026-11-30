@@ -215,6 +215,11 @@ BACKUP_ROOT = os.getenv("BACKUP_ROOT", default=PROJECT_DIR / "backups")
 # Параметры S3-хранилища медиа.
 AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME")
 AWS_S3_ENDPOINT_URL = os.getenv("AWS_S3_ENDPOINT_URL")
+
+# Домен сайта для построения публичных адресов медиа и статики в режиме S3. Нужен, когда хранилище недоступно
+# из интернета по своему адресу (например, локальный RustFS): адреса строятся через домен сайта, а файлы раздает
+# nginx. Если переменная не задана, адреса строятся из эндпоинта и имени бакета.
+AWS_S3_CUSTOM_DOMAIN = os.getenv("AWS_S3_CUSTOM_DOMAIN")
 AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
 AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
 AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "us-east-1")

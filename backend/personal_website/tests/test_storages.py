@@ -406,6 +406,38 @@ class TestCustomS3Storage(SimpleTestCase):
         )
 
 
+class TestCustomS3StorageCustomDomain(SimpleTestCase):
+    """Проверка построения публичных адресов через custom_domain.
+
+    Переменная нужна, когда хранилище недоступно из интернета по своему адресу
+    (локальный RustFS): адреса строятся через домен сайта, а файлы раздает nginx.
+    """
+
+    def _make_storage(self) -> CustomS3Storage:
+        """Создать медиа-хранилище с бакетом и внутренним эндпоинтом."""
+        return CustomS3Storage(
+            bucket_name="media-bucket",
+            access_key="key",
+            secret_key="secret",
+            region_name="us-east-1",
+            endpoint_url="http://s3:9000",
+            location=settings.S3_MEDIA_LOCATION,
+            querystring_auth=False,
+        )
+
+    def test_url_without_custom_domain_uses_endpoint(self) -> None:
+        """Без custom_domain адрес строится из эндпоинта и имени бакета."""
+        with override_settings(AWS_S3_CUSTOM_DOMAIN=None):
+            storage = self._make_storage()
+            self.assertEqual(storage.url("x.jpg"), "http://s3:9000/media-bucket/media/x.jpg")
+
+    @override_settings(AWS_S3_CUSTOM_DOMAIN="example.com")
+    def test_url_with_custom_domain_uses_site_domain(self) -> None:
+        """С custom_domain адрес строится через домен сайта."""
+        storage = self._make_storage()
+        self.assertEqual(storage.url("x.jpg"), "https://example.com/media/x.jpg")
+
+
 class TestFakerFileStorageAdapter(SimpleTestCase):
     """Тесты для адаптера FakerFileStorageAdapter."""
 

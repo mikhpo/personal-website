@@ -166,7 +166,7 @@
 
 ### Прокси-сервер nginx
 
-Прокси-сервер nginx обслуживает HTTPS: сертификаты Let's Encrypt выпускаются и продлеваются certbot, конфигурация сайта - из шаблона nginx/personal-website.conf.template. Настройка в Docker Compose и на хосте, включая выпуск и перенос сертификатов, описана в [docs/deployment/proxy.md](./deployment/proxy.md). Проверка работы в среде разработки - в разделе "Контейнеризация" выше.
+Прокси-сервер nginx обслуживает HTTPS: сертификаты Let's Encrypt выпускаются и продлеваются certbot, конфигурация сайта - из шаблона nginx/compose/personal-website.conf.template (контейнер) или nginx/host/personal-website.conf.template (хост). Настройка в Docker Compose и на хосте, включая выпуск и перенос сертификатов, описана в [docs/deployment/proxy.md](./deployment/proxy.md). Проверка работы в среде разработки - в разделе "Контейнеризация" выше.
 
 ## CI/CD
 
@@ -197,6 +197,7 @@ Workflows:
 | `SERVER_HOST`              | IP-адрес или домен сервера                                  |
 | `SERVER_USER`              | Имя пользователя на сервере                                 |
 | `DEPLOY_SSH_KEY`           | SSH-ключ для деплоя                                         |
+| `SERVER_PORT`              | Порт SSH на сервере (по умолчанию 22)                       |
 | `PROJECT_DIR`              | Каталог рабочей копии на сервере                            |
 | `SYNC_GITHUB_SSH_KEY`      | Приватный ключ деплой-ключа GitHub                          |
 
@@ -300,6 +301,7 @@ Workflows:
 | `SERVER_HOST`              | IP-адрес или домен VPS сервера        |
 | `SERVER_USER`              | Имя пользователя на VPS               |
 | `DEPLOY_SSH_KEY`           | SSH-ключ для деплоя                   |
+| `SERVER_PORT`              | Порт SSH на VPS (по умолчанию 22)     |
 | `PROJECT_DIR`              | Каталог рабочей копии на сервере      |
 | `SYNC_SOURCECRAFT_SSH_KEY` | Приватный ключ для пуша в SourceCraft |
 

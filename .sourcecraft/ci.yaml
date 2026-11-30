@@ -362,8 +362,7 @@ workflows:
               host: ${{ secrets.SERVER_HOST }}
               username: ${{ secrets.SERVER_USER }}
               key: ${{ secrets.DEPLOY_SSH_KEY }}
-              # Таймаут удалённой команды: заливка статики в объектное хранилище при холодном старте может занимать
-              # десятки минут.
+              port: ${{ secrets.SERVER_PORT }}
               command_timeout: 30m
               script: |
                 cd ${{ secrets.PROJECT_DIR }}
