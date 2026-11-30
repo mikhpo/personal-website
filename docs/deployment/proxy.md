@@ -168,3 +168,24 @@ volumes:
 curl -sk https://localhost/health/
 curl -sk https://localhost/media/<файл>
 ```
+
+## 4. Хостовый nginx при локальном RustFS
+
+Сценарий сочетает хостовый nginx с объектным хранилищем RustFS в compose-проекте проекта: nginx хоста завершает TLS, раздает префиксы медиа и статики из бакета и проксирует приложение, а профили `nginx` и `certbot` проекта не используются. Хранилище остается закрытым для интернета: файлы посетители получают через домен сайта.
+
+Сайт рендерится из шаблона scripts/server/nginx/personal-website-s3.conf.template переменными DOMAIN_NAME, DJANGO_PORT и S3_BUCKET (имя бакета из AWS_STORAGE_BUCKET_NAME):
+
+```bash
+set -a
+. ./.env
+set +a
+export S3_BUCKET="$AWS_STORAGE_BUCKET_NAME"
+envsubst '$DOMAIN_NAME $DJANGO_PORT $S3_BUCKET' \
+    < scripts/server/nginx/personal-website-s3.conf.template \
+    | sudo tee /etc/nginx/sites-available/<имя экземпляра>
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Префиксы `/media/` и `/static/` проксируются на порт API RustFS (`127.0.0.1:${S3_PORT}`), анонимное чтение объектов обеспечивает политика бакета, создаваемая `manage.py init_s3`. Чтобы адреса медиа и статики строились через домен сайта, задается переменная `AWS_S3_CUSTOM_DOMAIN` (подробности - в [storage.md](./storage.md)); при переезде на внешнее S3 значение очищается.
+
+Сертификаты и их продление выполняются как в разделе 2: certbot на хосте методом webroot.
