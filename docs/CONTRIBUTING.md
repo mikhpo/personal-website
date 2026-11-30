@@ -197,6 +197,7 @@ Workflows:
 | `SERVER_HOST`              | IP-адрес или домен сервера                                  |
 | `SERVER_USER`              | Имя пользователя на сервере                                 |
 | `DEPLOY_SSH_KEY`           | SSH-ключ для деплоя                                         |
+| `SERVER_PORT`              | Порт SSH на сервере (по умолчанию 22)                       |
 | `PROJECT_DIR`              | Каталог рабочей копии на сервере                            |
 | `SYNC_GITHUB_SSH_KEY`      | Приватный ключ деплой-ключа GitHub                          |
 
@@ -300,6 +301,7 @@ Workflows:
 | `SERVER_HOST`              | IP-адрес или домен VPS сервера        |
 | `SERVER_USER`              | Имя пользователя на VPS               |
 | `DEPLOY_SSH_KEY`           | SSH-ключ для деплоя                   |
+| `SERVER_PORT`              | Порт SSH на VPS (по умолчанию 22)     |
 | `PROJECT_DIR`              | Каталог рабочей копии на сервере      |
 | `SYNC_SOURCECRAFT_SSH_KEY` | Приватный ключ для пуша в SourceCraft |
 
