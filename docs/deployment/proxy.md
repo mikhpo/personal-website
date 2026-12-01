@@ -184,9 +184,12 @@ export S3_BIND_IP="${S3_BIND_IP:-127.0.0.1}"
 export S3_PORT="${S3_PORT:-9000}"
 envsubst '$DOMAIN_NAME $DJANGO_PORT $S3_BUCKET $S3_PORT $S3_BIND_IP' \
     < nginx/host/personal-website-s3.conf.template \
-    | sudo tee /etc/nginx/sites-available/<имя экземпляра>
+    | sudo tee /etc/nginx/sites-available/personal-website
+sudo ln -sfn /etc/nginx/sites-available/personal-website /etc/nginx/sites-enabled/personal-website
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+Примеры приведены для экземпляра по умолчанию personal-website: имя экземпляра равно последнему компоненту пути рабочего каталога, при другом имени каталога в командах подставляется оно.
 
 Префиксы `/media/` и `/static/` проксируются на адрес и порт публикации API RustFS (`${S3_BIND_IP}:${S3_PORT}`), анонимное чтение объектов обеспечивает политика бакета, создаваемая `manage.py init_s3`. Чтобы адреса медиа и статики строились через домен сайта, задается переменная `AWS_S3_CUSTOM_DOMAIN` (подробности - в [storage.md](./storage.md)); при переезде на внешнее S3 значение очищается.
 

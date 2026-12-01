@@ -14,7 +14,7 @@ description: Диагностика продакшен-сервера - пара
 - Окружения SourceCraft: команда `src envs` выводит список доступных сред, переключение выполняется флагом `--env <name>`, текущее видно в `src auth status`.
 - Скрипты деплоя в репозитории показывают путь проекта на сервере и последовательность деплоя: общий вход `scripts/deploy.sh` (бэкап и диспетчеризация по DEPLOY_MODE из .env) и ветви `scripts/docker/`, `scripts/server/`.
 - Конфигурация стекa: `compose.yaml` описывает сервисы application, worker, nginx, postgres и s3, инфраструктурные сервисы подключаются профилями через COMPOSE_PROFILES.
-- Способ запуска: DEPLOY_MODE в .env на сервере. Значение compose означает контейнеры и диагностику через docker compose, значение systemd - управление через systemctl и journalctl юнита <имя экземпляра>. Имя экземпляра - последний компонент пути рабочей копии, на текущем проде - personal-website. Подробности - в скилле server-setup.
+- Способ запуска: DEPLOY_MODE в .env на сервере. Значение compose означает контейнеры и диагностику через docker compose, значение systemd - управление через systemctl и journalctl юнита personal-website. Имя экземпляра - последний компонент пути рабочей копии, по умолчанию personal-website. Подробности - в скилле server-setup.
 - CI-конфиг деплоя показывает шаги деплоя и используемые секреты сервера (хост, пользователь, ключ): `.sourcecraft/ci.yaml` с workflow `deploy-workflow` и зеркальный `.github/workflows/deploy.yml`.
 - `~/.ssh/config` - алиас подключения к серверу.
 - `.env` на сервере содержит актуальные переменные среды: DOMAIN_NAME, STORAGE_TYPE, DEBUG, DEPLOY_MODE, GUNICORN_WORKERS, CERTBOT_STAGING, параметры БД и хранилища, а секция "Бэкапы" содержит BACKUP_TARGETS.
