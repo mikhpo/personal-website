@@ -25,8 +25,8 @@ class DatabaseSearchFilter(filters.SearchFilter):
     обрабатывается через SearchQuery с конфигурацией "russian" (морфология
     словоформ): по полям view.search_fields строится SearchVector, набор
     фильтруется по полнотекстовому совпадению и сортируется по релевантности
-    (SearchRank), затем по ordering вьюхи. На остальных СУБД (SQLite в CI)
-    работает поведение родителя - icontains.
+    (SearchRank), затем по ordering вьюхи. На остальных СУБД работает
+    поведение родителя - icontains.
     """
 
     search_config: ClassVar[str] = "russian"

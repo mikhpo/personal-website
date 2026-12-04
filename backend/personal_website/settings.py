@@ -310,53 +310,38 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = None
 # С версии Django 3.2 по умолчанию используется новый тип авто-поля для первичного ключа.
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Настройки подключения к базам данных.
-# Если приложение запускается в SourceCraft CI/CD, то используется SQLite база данных.
-# В противном случае используется PostgreSQL.
-SOURCECRAFT_CI = str_to_bool(os.getenv("SOURCECRAFT_CI", default="False"))
+# Настройки подключения к базе данных PostgreSQL.
+db_options = {"sslmode": os.getenv("POSTGRES_SSL_MODE", "prefer")}
+ssl_root_cert = os.getenv("POSTGRES_SSL_ROOT_CERT_PATH")
+if ssl_root_cert:
+    db_options["sslrootcert"] = ssl_root_cert
 
-if SOURCECRAFT_CI:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        },
-    }
-else:
-    # Формирование OPTIONS для подключения к PostgreSQL
-    db_options = {"sslmode": os.getenv("POSTGRES_SSL_MODE", "prefer")}
-    ssl_root_cert = os.getenv("POSTGRES_SSL_ROOT_CERT_PATH")
-    if ssl_root_cert:
-        db_options["sslrootcert"] = ssl_root_cert
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("POSTGRES_DB"),
+        "USER": os.getenv("POSTGRES_USER"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
+        "HOST": os.getenv("POSTGRES_HOST"),
+        "PORT": os.getenv("POSTGRES_PORT"),
+        "OPTIONS": db_options,
+    },
+}
 
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("POSTGRES_DB"),
-            "USER": os.getenv("POSTGRES_USER"),
-            "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
-            "HOST": os.getenv("POSTGRES_HOST"),
-            "PORT": os.getenv("POSTGRES_PORT"),
-            "OPTIONS": db_options,
-        },
-    }
-
-    # Статистика очереди для админ-дашборда huey пишется в PostgreSQL
-    # рядом с данными приложения через peewee-адаптер поверх DATABASES.
-    # В CI база SQLite и дашборд не используется, поэтому настройка
-    # не задается: приложение статистики исключено из INSTALLED_APPS
-    # в тестах, а дефолтный sqlite-файл в этом окружении не создается.
-    db: dict[str, Any] = dict(DATABASES["default"])
-    HUEY_STATS = {
-        "database": peewee.PostgresqlDatabase(
-            db["NAME"],
-            user=db.get("USER"),
-            password=db.get("PASSWORD"),
-            host=db.get("HOST"),
-            port=db.get("PORT"),
-            **db.get("OPTIONS", {}),
-        ),
-    }
+# Статистика очереди для админ-дашборда huey пишется в PostgreSQL рядом с данными приложения через peewee-адаптер
+# поверх DATABASES. В тестах дашборд не используется: приложение статистики исключено из INSTALLED_APPS, а соединение
+# peewee открывается лениво, поэтому настройка безопасна и в окружениях без доступа к базе.
+db: dict[str, Any] = dict(DATABASES["default"])
+HUEY_STATS = {
+    "database": peewee.PostgresqlDatabase(
+        db["NAME"],
+        user=db.get("USER"),
+        password=db.get("PASSWORD"),
+        host=db.get("HOST"),
+        port=db.get("PORT"),
+        **db.get("OPTIONS", {}),
+    ),
+}
 
 # Фоновые задачи на фреймворке django.tasks. В тестах используется
 # встроенный ImmediateBackend: задачи выполняются инлайн, без воркера
