@@ -72,6 +72,13 @@ workflows:
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
       PROJECT_NAME: "personal_website"
       STORAGE_TYPE: "filesystem"
+      # Параметры кластера PostgreSQL, устанавливаемого в кубе pytest из репозитория PGDG. Значения повторяют
+      # переменные сервиса postgres в .github/workflows/test.yml.
+      POSTGRES_USER: "postgres"
+      POSTGRES_PASSWORD: "postgres"
+      POSTGRES_HOST: "localhost"
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "personal_website"
     tasks:
       # Тестирование кода Python
       - name: "python-test"
@@ -92,6 +99,29 @@ workflows:
               - apt-get install -y locales gettext
               - echo "Настройка локали ru_RU.UTF-8"
               - localedef -i ru_RU -c -f UTF-8 -A /usr/share/locale/locale.alias ru_RU.UTF-8
+              # Пакет PGDG создает кластер с локалью C.UTF-8: пересоздание выравнивает коллацию тестов с локалью
+              # приложения и с Docker-образом postgres:17 в build-workflow. rclone нужен тестам резервного
+              # копирования: без него TestBackupCommand падает, а не пропускается.
+              - echo "Подключение репозитория PGDG и установка PostgreSQL 17 с клиентом и rclone"
+              - install -d /usr/share/postgresql-common/pgdg
+              - curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+              - echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+              - apt-get update
+              - apt-get install -y postgresql-17 postgresql-client-17 rclone
+              - echo "Пересоздание кластера PostgreSQL с локалью ru_RU.UTF-8"
+              - pg_dropcluster 17 main
+              - pg_createcluster 17 main --locale=ru_RU.UTF-8
+              - pg_ctlcluster 17 main start
+              - |
+                echo "Ожидание готовности кластера PostgreSQL"
+                for i in $(seq 1 30); do
+                  pg_isready -h localhost -p 5432 && break
+                  sleep 1
+                done
+                pg_isready -h localhost -p 5432
+              - echo "Задание пароля пользователя postgres и создание базы personal_website"
+              - runuser -u postgres -- psql -c "ALTER ROLE postgres PASSWORD 'postgres';"
+              - runuser -u postgres -- createdb personal_website
               # Версия uv совпадает с закрепленной в Dockerfile и CI.
               - echo "Установка uv и зависимостей проекта"
               - pip install "uv==0.13.6"
@@ -137,6 +167,11 @@ workflows:
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }} # Пароль пользователя Docker Hub
       YC_SA_CREDENTIALS: ${{ secrets.YC_SA_CREDENTIALS }} # Авторизованный ключ сервисного аккаунта Yandex Cloud (JSON)
       YC_CONTAINER_REGISTRY_ID: ${{ secrets.YC_CONTAINER_REGISTRY_ID }} # ID реестра контейнеров в Yandex Cloud
+      # Параметры контейнера PostgreSQL 17 для тестов образа в кубе run-tests-in-container: значения повторяют
+      # переменные сервиса postgres в compose.yaml.
+      POSTGRES_USER: "postgres"
+      POSTGRES_PASSWORD: "postgres"
+      POSTGRES_DB: "personal_website"
 
     tasks:
       # Задача сборки Docker-образа. Кубы выполняются последовательно, состояние docker login между кубами не
@@ -240,17 +275,55 @@ workflows:
                 docker pull \
                   cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG
 
-              # Запуск тестов внутри контейнера (на образе из Yandex Cloud). uv копируется в образ из официального
-              # образа на этапе сборки.
+              # Запуск сервера PostgreSQL 17 в отдельной сети Docker: контейнер приложения подключается к той же сети
+              # и адресует базу по имени сервиса, как в задаче test-container Taskfile. Очистка перед запуском
+              # снимает остатки ресурсов упавшего предыдущего прогона: состояние демона Docker между кубами задачи
+              # общее. Локаль генерируется до штатного entrypoint, чтобы initdb создал кластер с ru_RU.UTF-8:
+              # коллация совпадает с кубом pytest (ru_RU.UTF-8), а базовый образ генерирует только en_US.utf8.
+              - |
+                echo "Очистка ресурсов предыдущего прогона при их наличии"
+                docker rm -f postgres >/dev/null 2>&1 || true
+                docker network rm personal-website-test >/dev/null 2>&1 || true
+                echo "Создание сети Docker для тестов"
+                docker network create personal-website-test
+                echo "Запуск контейнера PostgreSQL 17"
+                docker run -d --name postgres \
+                  --network personal-website-test \
+                  --env LANG="ru_RU.UTF-8" \
+                  --env POSTGRES_USER="$POSTGRES_USER" \
+                  --env POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+                  --env POSTGRES_DB="$POSTGRES_DB" \
+                  postgres:17 \
+                  bash -c 'localedef -i ru_RU -c -f UTF-8 -A /usr/share/locale/locale.alias ru_RU.UTF-8 && exec docker-entrypoint.sh postgres'
+                echo "Ожидание готовности кластера PostgreSQL"
+                for i in $(seq 1 30); do
+                  docker exec postgres pg_isready -U "$POSTGRES_USER" && break
+                  sleep 2
+                done
+                docker exec postgres pg_isready -U "$POSTGRES_USER"
+
+              # Запуск тестов внутри контейнера (на образе из Yandex Cloud) с подключением к контейнеру PostgreSQL.
+              # uv копируется в образ из официального образа на этапе сборки.
               - |
                 echo "Запуск тестов внутри Docker-контейнера"
                 docker run --rm \
-                  --env SOURCECRAFT_CI="$SOURCECRAFT_CI" \
+                  --network personal-website-test \
+                  --env POSTGRES_HOST="postgres" \
+                  --env POSTGRES_PORT="5432" \
+                  --env POSTGRES_USER="$POSTGRES_USER" \
+                  --env POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+                  --env POSTGRES_DB="$POSTGRES_DB" \
                   --env SECRET_KEY="$SECRET_KEY" \
                   --env DEBUG="True" \
                   --entrypoint "" \
                   cr.yandex/$YC_CONTAINER_REGISTRY_ID/$PROJECT_NAME:$TEST_TAG \
                   bash -c 'uv run --no-sync pytest'
+
+              # Остановка сервера и удаление тестовой сети после прогона.
+              - |
+                echo "Остановка контейнера PostgreSQL и удаление тестовой сети"
+                docker rm -f postgres >/dev/null 2>&1 || true
+                docker network rm personal-website-test >/dev/null 2>&1 || true
 
               # Присвоение тега "tested" на уровне манифеста после успешного прохождения тестов: docker tag с локальным
               # образом развернул бы manifest list в одноархитектурный образ (Docker Hub)
