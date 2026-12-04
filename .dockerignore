@@ -11,13 +11,16 @@ logs
 node_modules
 static
 storage
+temp
 .coverage
 .env
 .env.dist
 .env.example
 .markdownlint.json
 .ruff_cache
+nginx/acme-webroot
 nginx/conf.d
+nginx/letsencrypt
 tools/server
 Taskfile.yml
 .pre-commit-config.yaml

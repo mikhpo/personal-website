@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Деплой обновления приложения при systemd-развертывании (DEPLOY_MODE=systemd).
-# Выполняется на сервере (в том числе из CI/CD через scripts/deploy.sh):
+# Деплой обновления приложения при systemd-развертывании (DEPLOY_MODE=systemd). Выполняется на сервере (в том числе из
+# CI/CD через scripts/deploy.sh):
 # 1. Вытягивание изменений из Git.
 # 2. Обновление зависимостей и сборка фронтенда.
 # 3. Переустановка systemd-юнита и конфигурации сайта nginx
@@ -20,8 +20,7 @@ readonly worker_systemd_template="$project_root/scripts/server/systemd/personal-
 readonly socket_template="$project_root/scripts/server/systemd/socket/personal-website.socket.template"
 readonly nginx_template="$project_root/nginx/host/personal-website.conf.template"
 
-# Имя экземпляра - последний компонент пути рабочего каталога:
-# из него образуются имена юнитов, сокета и сайта nginx.
+# Имя экземпляра - последний компонент пути рабочего каталога: из него образуются имена юнитов, сокета и сайта nginx.
 WEBSITE_NAME="$(basename "$project_root")"
 readonly WEBSITE_NAME
 readonly service_file="/etc/systemd/system/${WEBSITE_NAME}.service"
@@ -32,8 +31,7 @@ readonly UV_VERSION=0.13.6
 cd "$project_root" || exit
 
 #######################################
-# Загрузить переменные окружения из .env файла
-# или выйти, если файл не существует.
+# Загрузить переменные окружения из .env файла или выйти, если файл не существует.
 #######################################
 function load_dotenv() {
     if [ -f "$dotenv" ]; then
@@ -59,14 +57,12 @@ function pull_repository() {
 
 #######################################
 # Обновить зависимости и собрать фронтенд.
-# .env загружается до сборки: WEBPACK_PUBLIC_PATH определяет
-# адрес бандлов в webpack-stats.json.
+# .env загружается до сборки: WEBPACK_PUBLIC_PATH определяет адрес бандлов в webpack-stats.json.
 #######################################
 function build_project() {
     npm install
     npm run build
-    # Путь проверяется явно: в неинтерактивной среде .local/bin
-    # может отсутствовать в PATH даже при установленном uv.
+    # Путь проверяется явно: в неинтерактивной среде .local/bin может отсутствовать в PATH даже при установленном uv.
     if [ ! -x "$HOME/.local/bin/uv" ]; then
         echo "uv не найден, установка версии $UV_VERSION..."
         curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
@@ -77,9 +73,8 @@ function build_project() {
 }
 
 #######################################
-# Переустановить systemd-юниты и конфигурацию сайта nginx
-# из шаблонов репозитория (изменения шаблонов вступают
-# в силу вместе с деплоем).
+# Переустановить systemd-юниты и конфигурацию сайта nginx из шаблонов репозитория (изменения шаблонов вступают в силу
+# вместе с деплоем).
 #######################################
 function install_configs() {
     local user="${SUDO_USER:-$(id -un)}"

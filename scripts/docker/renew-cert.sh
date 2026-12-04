@@ -1,10 +1,8 @@
 #!/bin/bash
 #
-# Продление сертификатов Let's Encrypt контейнерного nginx (профиль nginx):
-# docker compose run --rm certbot renew --webroot + перезагрузка конфигурации
-# nginx. Вызывается по cron хоста (scripts/cronjobs.sh). При неактивном
-# профиле nginx (хостовой прокси) скрипт ничего не делает: сертификаты
-# хостового certbot обслуживает certbot.timer.
+# Продление сертификатов Let's Encrypt контейнерного nginx (профиль nginx): docker compose run --rm certbot renew
+# --webroot + перезагрузка конфигурации nginx. Вызывается по cron хоста (scripts/cronjobs.sh). При неактивном профиле
+# nginx (хостовой прокси) скрипт ничего не делает: сертификаты хостового certbot обслуживает certbot.timer.
 
 set -e
 

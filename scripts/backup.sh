@@ -1,9 +1,8 @@
 #!/bin/bash
 #
-# Хостовый вход системы резервного копирования: запускает management-команды
-# для бэкапирования и восстановления базы данных и файлового хранилища,
-# диспетчеризует по DEPLOY_MODE: compose - docker compose exec -T application,
-# systemd - интерпретатор виртуального окружения на хосте.
+# Хостовый вход системы резервного копирования: запускает management-команды для бэкапирования и восстановления базы
+# данных и файлового хранилища, диспетчеризует по DEPLOY_MODE: compose - docker compose exec -T application, systemd -
+# интерпретатор виртуального окружения на хосте.
 
 # Выйти в случае ошибки.
 set -e
@@ -26,8 +25,8 @@ readonly mode="${DEPLOY_MODE:-compose}"
 # Версия совпадает с закрепленной в Dockerfile и CI.
 readonly UV_VERSION=0.13.6
 
-# Синхронизировать окружение с uv.lock: интерпретатор .venv должен
-# удовлетворять requires-python, uv скачает нужную версию Python сам.
+# Синхронизировать окружение с uv.lock: интерпретатор .venv должен удовлетворять requires-python, uv скачает нужную
+# версию Python сам.
 function ensure_uv_environment() {
     if [ ! -x "$HOME/.local/bin/uv" ]; then
         echo "uv не найден, установка версии $UV_VERSION..."
