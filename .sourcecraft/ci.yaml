@@ -63,7 +63,7 @@ workflows:
               - echo "Проверка типов TypeScript при помощи tsc"
               - npm run typecheck
               - echo "Проверка Markdown файлов с помощью markdownlint"
-              - npx markdownlint-cli '**/*.md' --ignore-path .gitignore
+              - npm run markdownlint
 
   # Тестирование
   test-workflow:
