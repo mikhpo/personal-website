@@ -53,7 +53,8 @@ workflows:
       - name: "node-check"
         cubes:
           - name: "eslint-markdown"
-            image: docker.io/library/node
+            # Тег закреплен за версией из Dockerfile (node-builder): плавающий latest реестра не используется.
+            image: docker.io/library/node:22-bookworm
             script:
               - echo "Установка зависимостей Node.js"
               - npm install
@@ -62,7 +63,7 @@ workflows:
               - echo "Проверка типов TypeScript при помощи tsc"
               - npm run typecheck
               - echo "Проверка Markdown файлов с помощью markdownlint"
-              - npx markdownlint-cli '**/*.md' --ignore-path .gitignore
+              - npm run markdownlint
 
   # Тестирование
   test-workflow:
@@ -148,7 +149,8 @@ workflows:
       - name: "node-test"
         cubes:
           - name: "node"
-            image: docker.io/library/node
+            # Тег закреплен за версией из Dockerfile (node-builder): плавающий latest реестра не используется.
+            image: docker.io/library/node:22-bookworm
             script:
               - echo "Установка зависимостей Node.js для тестирования"
               - npm install
@@ -286,6 +288,14 @@ workflows:
                 docker network rm personal-website-test >/dev/null 2>&1 || true
                 echo "Создание сети Docker для тестов"
                 docker network create personal-website-test
+                # Загрузка образа с повторами: кратковременные сетевые сбои реестра Docker Hub не должны прерывать прогон.
+                echo "Загрузка образа PostgreSQL 17"
+                postgres_pulled=0
+                for i in 1 2 3; do
+                  docker pull postgres:17 && postgres_pulled=1 && break
+                  sleep 5
+                done
+                [ "$postgres_pulled" -eq 1 ] || exit 1
                 echo "Запуск контейнера PostgreSQL 17"
                 docker run -d --name postgres \
                   --network personal-website-test \
