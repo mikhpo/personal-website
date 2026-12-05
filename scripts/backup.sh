@@ -20,6 +20,9 @@ else
     exit 1
 fi
 
+# Cron запускает задачу из домашнего каталога пользователя, а docker compose ищет compose.yaml от текущего каталога.
+cd "$project_root" || exit
+
 readonly mode="${DEPLOY_MODE:-compose}"
 
 # Версия совпадает с закрепленной в Dockerfile и CI.

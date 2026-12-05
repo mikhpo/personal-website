@@ -489,9 +489,6 @@ LOGGING = {
         "require_debug_false": {
             "()": "django.utils.log.RequireDebugFalse",
         },
-        "require_debug_true": {
-            "()": "django.utils.log.RequireDebugTrue",
-        },
     },
     "formatters": {
         "django.server": {
@@ -514,9 +511,9 @@ LOGGING = {
         },
     },
     "handlers": {
+        # Консоль без фильтра DEBUG: в продакшене stdout/stderr контейнера собирает Docker, записи видны в его логе.
         "console": {
             "level": "INFO",
-            "filters": ["require_debug_true"],
             "class": "logging.StreamHandler",
             "formatter": "simple",
         },
@@ -539,11 +536,6 @@ LOGGING = {
             "when": "midnight",
             "backupCount": 7,
         },
-        "backup_console": {
-            "level": "INFO",
-            "class": "logging.StreamHandler",
-            "formatter": "simple",
-        },
     },
     "loggers": {
         "django": {
@@ -562,11 +554,6 @@ LOGGING = {
         },
         PROJECT_NAME: {
             "handlers": ["console", PROJECT_NAME],
-            "level": "INFO",
-            "propagate": False,
-        },
-        "backup": {
-            "handlers": ["backup_console"],
             "level": "INFO",
             "propagate": False,
         },

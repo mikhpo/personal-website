@@ -31,11 +31,11 @@ bash scripts/backup.sh backup --verify
 ### 3. Расписание и логи
 
 - расписание существует: `crontab -l` (строка scripts/cronjobs.sh, запуск `backup` в 23:01 МСК) либо `systemctl list-timers` (юнит personal-website-backup.timer). Одновременно оба механизма не ведут.
-- лог `${LOGS_ROOT}/backup.log` (cron) или `journalctl -u personal-website-backup.service` (timer): запуски происходят по расписанию, ошибок и пропусков нет.
+- журнал команд бэкапа - часть общего лога приложения: `${LOGS_ROOT}/backend/backend.log` и архивы `backend.log.<дата>` (ротация в полночь, хранятся семь файлов). Для timer вывод дублируется в `journalctl -u personal-website-backup.service`: запуски происходят по расписанию, ошибок и пропусков нет.
 
 ```bash
-grep -c "Резервное копирование" ${LOGS_ROOT}/backup.log
-tail -n 200 ${LOGS_ROOT}/backup.log | grep -iE "error|exception|traceback"
+grep -c "Резервное копирование" ${LOGS_ROOT}/backend/backend.log*
+grep -iE "error|exception|traceback" ${LOGS_ROOT}/backend/backend.log*
 ```
 
 ### 4. Место и ретеншн

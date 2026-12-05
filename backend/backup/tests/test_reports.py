@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from unittest import skipUnless
 
+from django.conf import settings
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 from django.core.management import call_command
@@ -195,7 +196,7 @@ class TestSendFailureDoesNotFail(MediaTestCaseMixin):
         """Бэкап выполнен, ошибка отправки пишется предупреждением."""
         with (
             self.media_settings(),
-            self.assertLogs("backup.reports", level="WARNING"),
+            self.assertLogs(settings.PROJECT_NAME, level="WARNING"),
         ):
             call_command("backup", stdout=StringIO())
         self.assertTrue((self.target_root / "storage" / "img1.jpg").exists())

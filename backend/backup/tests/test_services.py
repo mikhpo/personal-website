@@ -100,7 +100,7 @@ class TestVerifyMedia(MediaTestCaseMixin):
         """Полное зеркало источника не дает предупреждения о расхождении."""
         with self.media_settings():
             services.backup_media()
-            with self.assertLogs("backup.services", level="INFO") as logs:
+            with self.assertLogs(settings.PROJECT_NAME, level="INFO") as logs:
                 services.verify_media([str(self.target_root)])
         self.assertFalse(any("предупреждение" in message for message in logs.output))
 
@@ -110,7 +110,7 @@ class TestVerifyMedia(MediaTestCaseMixin):
         stored.mkdir(parents=True)
         (stored / "img1.jpg").write_bytes(b"image")
         (stored / "extra.jpg").write_bytes(b"extra")
-        with self.media_settings(), self.assertLogs("backup.services", level="INFO") as logs:
+        with self.media_settings(), self.assertLogs(settings.PROJECT_NAME, level="INFO") as logs:
             services.verify_media([str(self.target_root)])
         self.assertTrue(any("предупреждение" in message for message in logs.output))
 

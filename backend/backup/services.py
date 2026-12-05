@@ -33,7 +33,7 @@ from backup.utils import (
     require_pg_env,
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(settings.PROJECT_NAME)
 
 
 # --- БД: бэкап ---------------------------------------------------------------

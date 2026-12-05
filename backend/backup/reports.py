@@ -26,9 +26,9 @@ from django.template.loader import render_to_string
 
 from backup.utils import BYTES_PER_KIB, now_local
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger(settings.PROJECT_NAME)
 
-PROJECT_NAME = "personal-website"
+EMAIL_SUBJECT_PREFIX = "personal-website"
 REPORT_TEMPLATE = "backup/email_report.html"
 STATUS_OK = "успех"
 STATUS_FAIL = "ОШИБКА"
@@ -88,7 +88,7 @@ class StderrTee(io.TextIOBase):
 class JournalCapture:
     """Перехват журнала команды на время работы блока with.
 
-    Записи логгеров "backup" и вывод внешних команд в stderr попадают
+    Записи логгера приложения и вывод внешних команд в stderr попадают
     в lines в порядке поступления. По выходу из блока прежний уровень
     логгера и stderr восстанавливаются.
 
@@ -110,7 +110,7 @@ class JournalCapture:
         Returns:
             JournalCapture: Этот перехватчик со списком lines.
         """
-        self._logger = logging.getLogger("backup")
+        self._logger = logging.getLogger(settings.PROJECT_NAME)
         self._logger_level = self._logger.level
         self._logger.setLevel(logging.INFO)
         self._logger.addHandler(self._collector)
@@ -196,7 +196,7 @@ def report_subject(command: str, status: str, started: datetime) -> str:
         str: Тема вида "[personal-website] Бэкап: успех - backup (2026-08-30 23:01 МСК)".
     """
     stamp = started.strftime("%Y-%m-%d %H:%M")
-    return f"[{PROJECT_NAME}] Бэкап: {status} - {command} ({stamp} МСК)"
+    return f"[{EMAIL_SUBJECT_PREFIX}] Бэкап: {status} - {command} ({stamp} МСК)"
 
 
 def database_section_context(db: dict[str, Any]) -> dict[str, Any]:
@@ -275,7 +275,8 @@ def run_with_report(command: str, label: str, operation: Callable[[], dict[str, 
     Отчеты создают только реальные запуски: ошибка операции - письмо
     со статусом ОШИБКА и журналом команды. Успех с данными разделов -
     письмо со статусом успех. Пропуск операции (цели не настроены) -
-    без письма.
+    без письма. Ошибка операции дополнительно записывается в журнал
+    уровнем ERROR.
 
     Args:
         command (str): Имя команды для темы письма ("backup_db").
@@ -296,6 +297,7 @@ def run_with_report(command: str, label: str, operation: Callable[[], dict[str, 
     duration = time.monotonic() - monotonic_start
     if failure:
         capture.lines.append(f"CRITICAL {failure}")
+        logger.error("%s: %s", command, failure)
     if not failure and not any(result.values()):
         return
     status = STATUS_FAIL if failure else STATUS_OK

@@ -30,12 +30,12 @@ description: Диагностика продакшен-сервера - пара
 
 ### Источники логов
 
-Применяется комбинированная стратегия: stdout/stderr контейнеров собирает Docker (driver json-file, ротация 10 МБ x 3 файла), детальные логи приложения пишутся в файлы через volume.
+Применяется комбинированная стратегия: stdout/stderr контейнеров собирает Docker (driver json-file, ротация 10 МБ x 3 файла), записи приложений Django попадают туда же и дублируются в файлы через volume: файловый лог переживает пересоздание контейнеров и хранит неделю по датам.
 
-- Приложение и Gunicorn (access + ошибки воркеров, старт, краши): `docker compose logs application` или `docker logs <контейнер>`, в systemd-режиме - `journalctl -u personal-website`.
+- Приложение и Gunicorn (access + ошибки воркеров, старт, краши): `docker compose logs application` или `docker logs <контейнер>`, в systemd-режиме - `journalctl -u personal-website`. Записи приложений Django пишутся в тот же вывод.
 - nginx (маршрутизация, TLS): `docker compose logs nginx`. Лог продления сертификатов - `${LOGS_ROOT}/cert-renew.log` (cron renew-cert.sh).
 - Лог приложения (Django, файловый handler с ежедневной ротацией): каталог `logs/` проекта на хосте (volume `${LOGS_ROOT:-./logs/}` -> `/srv/website/logs` внутри контейнера).
-- Резервное копирование: `${LOGS_ROOT}/backup.log` на хосте (задача cron хоста или systemd timer, `scripts/backup.sh backup`).
+- Резервное копирование: журнал команд бэкапа - часть общего лога приложения, `${LOGS_ROOT}/backend/backend.log` и архивы `backend.log.<дата>` (запуск - задача cron хоста или systemd timer, `scripts/backup.sh backup`).
 
 ### Поиск ошибок в логах
 
@@ -47,13 +47,13 @@ docker compose logs application --since 2h | grep -iE "error|traceback|exception
 docker compose logs nginx --since 2h | grep -iE "error|ssl|certificate"
 
 # Django-лог на хосте: traceback и 500
-grep -nE "Traceback|Internal Server Error|Error|Exception" logs/<project>.log | tail -40
+grep -nE "Traceback|Internal Server Error|Error|Exception" logs/backend/backend.log | tail -40
 
 # Полный блок последнего traceback
-tail -n 4000 logs/<project>.log | grep -A 35 "Traceback (most recent call last)" | tail -70
+tail -n 4000 logs/backend/backend.log | grep -A 35 "Traceback (most recent call last)" | tail -70
 
 # Бэкапы: ошибки и пропуски запусков
-tail -n 200 ${LOGS_ROOT}/backup.log | grep -iE "error|exception|traceback"
+grep -iE "error|exception|traceback" ${LOGS_ROOT}/backend/backend.log*
 ```
 
 ## Состояние сервисов
