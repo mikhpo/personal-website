@@ -8,7 +8,7 @@
 
 | Параметр | Варианты | Переменные .env |
 | --- | --- | --- |
-| Запуск приложения | Docker Compose (образ из реестра или сборка на сервере) / docker run / systemd Gunicorn | DEPLOY_MODE, BUILD_IMAGE, DJANGO_PORT, GUNICORN_WORKERS |
+| Запуск приложения | Docker Compose (образ из реестра или сборка на сервере) / docker run / systemd Gunicorn | DEPLOY_MODE, BUILD_IMAGE, DJANGO_PORT, GUNICORN_WORKERS, WORKER_RESTART |
 | База данных | managed-кластер / контейнер compose / systemd на хосте | POSTGRES_*, профиль postgres |
 | Хранилище | filesystem / S3 удаленный / RustFS локальный | STORAGE_TYPE, AWS_*, профиль s3 |
 | Прокси | nginx + certbot в compose / nginx + certbot на хосте | COMPOSE_PROFILES, HTTP_PORT, HTTPS_PORT, ACME_EMAIL |

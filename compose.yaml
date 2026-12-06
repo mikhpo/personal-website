@@ -98,9 +98,11 @@ services:
         source: ${POSTGRES_SSL_CERT_HOST_PATH:-${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}}
         target: ${POSTGRES_SSL_ROOT_CERT_PATH:-/root/.postgresql/root.crt}
         read_only: true
-    # on-failure вместо always: в immediate-режиме DEBUG воркер завершается успехом с сообщением и не должен
-    # перезапускаться.
-    restart: on-failure
+    # Политика always по умолчанию восстанавливает воркер при старте демона Docker после перезагрузки хоста: при
+    # остановке демона воркер получает SIGTERM и завершается с кодом 0, а on-failure учитывает только неудачные коды
+    # выхода и такой контейнер после перезагрузки не поднимает. Окружениям с DEBUG immediate следует задавать
+    # on-failure: воркер сразу завершается успехом, и always организовал бы цикл перезапусков.
+    restart: ${WORKER_RESTART:-always}
     logging: *default-logging
 
   # Обратный прокси nginx: HTTPS, проксирование приложения и раздача медиа filesystem-хранилища напрямую с диска
