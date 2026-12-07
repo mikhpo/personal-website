@@ -171,7 +171,7 @@ class TestMediaS3RestoreKeepsPublic(SimpleTestCase):
         ):
             services.backup_media()
             client.delete_object(Bucket=bucket, Key=key)
-            services.restore_media(str(self.target_root))
+            services.restore_media(str(target_root))
         url = f"{settings.AWS_S3_ENDPOINT_URL.rstrip('/')}/{bucket}/{key}"
         response = requests.get(url, timeout=10)
         self.assertEqual(response.status_code, 200)

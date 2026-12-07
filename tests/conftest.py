@@ -18,11 +18,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Сервисы стека для интеграционных тестов: приложение с PostgreSQL обслуживают
 # страницы, nginx терминирует HTTPS, S3-сервер хранит медиа.
-STACK_SERVICES = ("application", "postgres", "nginx", "s3")
+STACK_SERVICES = ("application", "postgres", "nginx", "rustfs")
 
 # Профили сервисов стека: без активных профилей down не видит профильные сервисы
 # и оставляет их работать, если .env ограничивает набор профилей (например, postgres).
-STACK_PROFILES = "postgres,s3,nginx"
+STACK_PROFILES = "postgres,rustfs,nginx"
 
 
 def _compose_command_and_wait() -> tuple[list[str], tuple[str, ...]]:

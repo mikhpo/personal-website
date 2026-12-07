@@ -26,7 +26,7 @@ DB_CONFIG = {
 S3_SETTINGS = {
     "STORAGE_TYPE": "s3",
     "AWS_STORAGE_BUCKET_NAME": "media",
-    "AWS_S3_ENDPOINT_URL": "http://s3:9000",
+    "AWS_S3_ENDPOINT_URL": "http://rustfs:9000",
     "AWS_ACCESS_KEY_ID": "key",
     "AWS_SECRET_ACCESS_KEY": "secret",
     "AWS_S3_REGION_NAME": "ru-central1",
@@ -74,7 +74,7 @@ class TestMediaAddress(SimpleTestCase):
             {
                 "RCLONE_CONFIG_MEDIA_TYPE": "s3",
                 "RCLONE_CONFIG_MEDIA_PROVIDER": "Other",
-                "RCLONE_CONFIG_MEDIA_ENDPOINT": "http://s3:9000",
+                "RCLONE_CONFIG_MEDIA_ENDPOINT": "http://rustfs:9000",
                 "RCLONE_CONFIG_MEDIA_ACCESS_KEY_ID": "key",
                 "RCLONE_CONFIG_MEDIA_SECRET_ACCESS_KEY": "secret",
                 "RCLONE_CONFIG_MEDIA_REGION": "ru-central1",

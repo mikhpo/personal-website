@@ -1,6 +1,7 @@
 """Тесты фоновой генерации миниатюр и превью фотографий."""
 
 import io
+import time
 from typing import Any
 
 from django.db import transaction
@@ -130,6 +131,14 @@ class TestGeneratePhotoImages(TransactionTestCase):
     def test_task_skips_fresh_cache(self) -> None:
         """Свежий кэш-файл задача не перезаписывает: время изменения сохраняется."""
         photo = Photo.objects.get(pk=PhotoFactory().pk)
+        # S3-серверы отдают время изменения с точностью до секунды, и кэш,
+        # созданный в одну секунду с исходником, задача считает устаревшим
+        # (_is_fresh). Пауза выносит перегенерацию кэша в следующую секунду,
+        # после чего кэш становится доказуемо свежим. Filesystem хранит время
+        # с точностью до долей секунды, поэтому пауза нужна только на S3.
+        if settings.STORAGE_TYPE == "s3":
+            time.sleep(1.1)
+        generate_photo_images.enqueue(photo.pk)
         cachefile = photo.image_thumbnail
         mtime_before = cachefile.storage.get_modified_time(cachefile.name)
 

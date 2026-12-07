@@ -420,7 +420,7 @@ class TestCustomS3StorageCustomDomain(SimpleTestCase):
             access_key="key",
             secret_key="secret",
             region_name="us-east-1",
-            endpoint_url="http://s3:9000",
+            endpoint_url="http://rustfs:9000",
             location=settings.S3_MEDIA_LOCATION,
             querystring_auth=False,
         )
@@ -429,7 +429,7 @@ class TestCustomS3StorageCustomDomain(SimpleTestCase):
         """Без custom_domain адрес строится из эндпоинта и имени бакета."""
         with override_settings(AWS_S3_CUSTOM_DOMAIN=None):
             storage = self._make_storage()
-            self.assertEqual(storage.url("x.jpg"), "http://s3:9000/media-bucket/media/x.jpg")
+            self.assertEqual(storage.url("x.jpg"), "http://rustfs:9000/media-bucket/media/x.jpg")
 
     @override_settings(AWS_S3_CUSTOM_DOMAIN="example.com")
     def test_url_with_custom_domain_uses_site_domain(self) -> None:

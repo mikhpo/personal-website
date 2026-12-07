@@ -182,7 +182,7 @@ tasks:
       - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - |
         services="postgres"
-        if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres s3"; fi
+        if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres rustfs"; fi
         {{.COMPOSE_CMD}} up -d $services
       - "{{.COMPOSE_CMD}} ps"
       - task: build-frontend
@@ -205,7 +205,7 @@ tasks:
       - defer: '{{.COMPOSE_CMD}} --profile "*" down'
       - |
         services="postgres"
-        if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres s3"; fi
+        if [ "{{.STORAGE_TYPE}}" = "s3" ]; then services="postgres rustfs"; fi
         {{.COMPOSE_CMD}} up -d $services
       - "{{.COMPOSE_CMD}} ps"
       - task: test-frontend
@@ -263,7 +263,7 @@ tasks:
     cmds:
       - task: dev-cert
       - defer: '{{.COMPOSE_CMD}} --profile "*" down'
-      - "{{.COMPOSE_CMD}} up -d {{.COMPOSE_WAIT}} application postgres nginx s3"
+      - "{{.COMPOSE_CMD}} up -d {{.COMPOSE_WAIT}} application postgres nginx rustfs"
       - "{{.COMPOSE_CMD}} ps"
       - uv run pytest ./tests {{.CLI_ARGS}}
 
@@ -453,7 +453,7 @@ tasks:
     summary: |
       Аналог команды `docker compose down`: останавливает запущенные контейнеры, удаляет контейнеры, тома и сети.
       Флаг --profile "*" добавляет в модель сервисы неактивных профилей, поэтому
-      останавливаются и контейнеры, поднятые явным именем сервиса (nginx, s3).
+      останавливаются и контейнеры, поднятые явным именем сервиса (nginx, rustfs).
     preconditions:
       - test -f compose.yaml
     cmds:
