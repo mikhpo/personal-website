@@ -1,4 +1,4 @@
-"""Сервисные операции пакетной загрузки фотографий и превью для вставок."""
+"""Сервисные операции пакетной загрузки фотографий, превью для вставок и кэша изображений."""
 
 import logging
 from dataclasses import dataclass
@@ -6,6 +6,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 
 from django.conf import settings
+from imagekit.cachefiles import ImageCacheFile
 from imagekit.processors import ResizeToFit
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -164,3 +165,44 @@ def ensure_embed_preview(photo: Photo, size: int) -> str:
     if existing_name and embed_preview_is_fresh(photo, existing_name):
         return existing_name
     return generate_embed_preview(photo, size, existing_name)
+
+
+def _is_fresh(cachefile: ImageCacheFile) -> bool:
+    """Определить, что кэш-файл производной версии существует и строго новее исходника.
+
+    Имя кэш-файла зависит только от имени исходника и параметров
+    спецификации, поэтому замена исходника под тем же именем оставляет
+    прежнее имя кэша - свежесть определяется сравнением времени изменения.
+    Равенство времени считается устареванием: S3-серверы отдают время изменения
+    с точностью до секунды, и совпадение секунд не доказывает, что кэш создан
+    после последней замены исходника.
+    """
+    storage = cachefile.storage
+    source_name = cachefile.generator.source.name
+    if not storage.exists(cachefile.name) or not storage.exists(source_name):
+        return False
+    cache_mtime = storage.get_modified_time(cachefile.name)
+    source_mtime = storage.get_modified_time(source_name)
+    return cache_mtime > source_mtime
+
+
+def ensure_photo_images(photo: Photo) -> int:
+    """Сгенерировать отсутствующие или устаревшие миниатюру и превью фотографии.
+
+    Актуальный кэш не перегенерируется: правки названия
+    или описания фотографии, вызывающие полное сохранение, не создают
+    работу. Замена изображения под тем же именем файла
+    перегенерирует кэш принудительно.
+
+    Args:
+        photo (Photo): Фотография, для которой создается кэш.
+
+    Returns:
+        int: Число сгенерированных файлов кэша (0, 1 или 2).
+    """
+    generated = 0
+    for cachefile in (photo.image_thumbnail, photo.image_preview):
+        if not _is_fresh(cachefile):
+            cachefile.generate(force=True)
+            generated += 1
+    return generated
