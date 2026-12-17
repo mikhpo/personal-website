@@ -19,6 +19,10 @@ FRESHNESS_WINDOW = "25h"  # окно свежести дампа в синтак
 
 DEFAULT_MODIFY_WINDOW = "1s"  # окно сравнения времени файлов, если BACKUP_MODIFY_WINDOW не задан
 
+# Каталог кэша производных изображений ImageKit в корне медиа-хранилища: в резервную копию медиа не входит.
+# Кэш восстанавливается из оригиналов, а его каталоги (по одному на фотографию) определяют время листинга целей.
+MEDIA_CACHE_FILTER = "/CACHE/**"
+
 
 def count_lines(result: subprocess.CompletedProcess[str]) -> int:
     r"""Число непустых строк захваченного вывода.
@@ -118,7 +122,10 @@ def has_fresh_dump(address: str) -> bool:
 
 
 def media_count(address: str) -> int:
-    """Число объектов в storage/ цели (0 при отсутствии storage/).
+    """Число объектов в storage/ цели без кэша ImageKit (0 при отсутствии storage/).
+
+    Кэш исключается тем же фильтром, что и из резервной копии: проверка
+    целей сравнивает только объекты, которые копируются.
 
     Args:
         address (str): Адрес хранилища цели.
@@ -127,7 +134,7 @@ def media_count(address: str) -> int:
         int: Количество объектов. 0 также при недоступном storage/.
     """
     result = run_command(
-        ["rclone", "lsf", "--recursive", "--files-only", f"{address}/storage"],
+        ["rclone", "lsf", "--recursive", "--files-only", "--exclude", MEDIA_CACHE_FILTER, f"{address}/storage"],
         capture=True,
         check=False,
     )
@@ -137,7 +144,8 @@ def media_count(address: str) -> int:
 def sync_media(address: str, modify_window: str) -> None:
     """Зеркально синхронизировать медиа-хранилище в storage/ цели.
 
-    Зеркало удаляет из цели объекты, исчезнувшие из хранилища.
+    Зеркало удаляет из цели объекты, исчезнувшие из хранилища,
+    включая кэш ImageKit, оставшийся в цели от прежних бэкапов.
     При STORAGE_TYPE=s3 медиа-бакет открывается через remote media,
     собираемый из RCLONE_CONFIG_* (см. backup.utils.media_rclone_env).
     Файлы, время изменения которых в цели отличается от источника
@@ -154,7 +162,17 @@ def sync_media(address: str, modify_window: str) -> None:
     """
     window = modify_window.strip() or DEFAULT_MODIFY_WINDOW
     run_command(
-        ["rclone", "sync", media_rclone_address(), f"{address}/storage", "--modify-window", window],
+        [
+            "rclone",
+            "sync",
+            media_rclone_address(),
+            f"{address}/storage",
+            "--modify-window",
+            window,
+            "--exclude",
+            MEDIA_CACHE_FILTER,
+            "--delete-excluded",
+        ],
         env=media_rclone_env(),
     )
 
@@ -162,17 +180,23 @@ def sync_media(address: str, modify_window: str) -> None:
 def pull_media(address: str) -> None:
     """Скопировать storage/ цели в медиа-хранилище без удаления лишних файлов.
 
+    Кэш ImageKit не восстанавливается: он не входит в резервную копию
+    и создается из оригиналов при первом обращении к каждой фотографии.
+
     Args:
         address (str): Адрес хранилища цели.
 
     Raises:
         CommandError: Копирование завершилось с ошибкой.
     """
-    run_command(["rclone", "copy", f"{address}/storage", media_rclone_address()], env=media_rclone_env())
+    run_command(
+        ["rclone", "copy", f"{address}/storage", media_rclone_address(), "--exclude", MEDIA_CACHE_FILTER],
+        env=media_rclone_env(),
+    )
 
 
 def media_size() -> tuple[int, int]:
-    """Число и суммарный объем объектов медиа-хранилища через rclone size.
+    """Число и суммарный объем объектов медиа-хранилища без кэша ImageKit через rclone size.
 
     Returns:
         tuple[int, int]: Количество объектов и суммарный размер в байтах.
@@ -181,7 +205,7 @@ def media_size() -> tuple[int, int]:
         CommandError: Вывод rclone поврежден.
     """
     result = run_command(
-        ["rclone", "size", "--json", media_rclone_address()],
+        ["rclone", "size", "--json", "--exclude", MEDIA_CACHE_FILTER, media_rclone_address()],
         env=media_rclone_env(),
         capture=True,
     )
