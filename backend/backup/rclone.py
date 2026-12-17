@@ -17,6 +17,8 @@ from backup.utils import media_rclone_address, media_rclone_env
 
 FRESHNESS_WINDOW = "25h"  # окно свежести дампа в синтаксисе длительностей rclone
 
+DEFAULT_MODIFY_WINDOW = "1s"  # окно сравнения времени файлов, если BACKUP_MODIFY_WINDOW не задан
+
 
 def count_lines(result: subprocess.CompletedProcess[str]) -> int:
     r"""Число непустых строк захваченного вывода.
@@ -132,20 +134,29 @@ def media_count(address: str) -> int:
     return count_lines(result)
 
 
-def sync_media(address: str) -> None:
+def sync_media(address: str, modify_window: str) -> None:
     """Зеркально синхронизировать медиа-хранилище в storage/ цели.
 
     Зеркало удаляет из цели объекты, исчезнувшие из хранилища.
     При STORAGE_TYPE=s3 медиа-бакет открывается через remote media,
     собираемый из RCLONE_CONFIG_* (см. backup.utils.media_rclone_env).
+    Файлы, время изменения которых в цели отличается от источника
+    меньше чем на modify_window, не копируются заново.
 
     Args:
         address (str): Адрес хранилища цели.
+        modify_window (str): Допустимое расхождение времени изменения файлов
+            в синтаксисе длительностей rclone. Пустое значение означает
+            окно DEFAULT_MODIFY_WINDOW.
 
     Raises:
         CommandError: Синхронизация завершилась с ошибкой.
     """
-    run_command(["rclone", "sync", media_rclone_address(), f"{address}/storage"], env=media_rclone_env())
+    window = modify_window.strip() or DEFAULT_MODIFY_WINDOW
+    run_command(
+        ["rclone", "sync", media_rclone_address(), f"{address}/storage", "--modify-window", window],
+        env=media_rclone_env(),
+    )
 
 
 def pull_media(address: str) -> None:

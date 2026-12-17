@@ -240,6 +240,10 @@ BACKUP_DB_RETENTION_DAYS = int(os.getenv("BACKUP_DB_RETENTION_DAYS", default="14
 # E-mail получателя отчетов о результатах бэкапирования. Если значение пустое, то оповещения отключены.
 BACKUP_NOTIFY_EMAIL = os.getenv("BACKUP_NOTIFY_EMAIL", default="")
 
+# Окно сравнения времени изменения файлов при синхронизации медиа (длительность rclone). Пустое значение дает
+# окно по умолчанию из backup.rclone.DEFAULT_MODIFY_WINDOW.
+BACKUP_MODIFY_WINDOW = os.getenv("BACKUP_MODIFY_WINDOW", default="")
+
 # Общие параметры S3 для продуктивных хранилищ (медиа и статика).
 s3_storage_options = {
     "bucket_name": AWS_STORAGE_BUCKET_NAME,

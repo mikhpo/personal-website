@@ -92,6 +92,35 @@ class TestBackupMedia(MediaTestCaseMixin):
             services.backup_media()
         self.assertFalse((stored / "stale.jpg").exists())
 
+    @override_settings(BACKUP_MODIFY_WINDOW="1s")
+    def test_rounded_timestamp_is_not_recopied(self) -> None:
+        """Файл в цели с тем же размером и округленным временем не копируется заново.
+
+        Некоторые цели хранят время изменения файла с меньшей точностью, чем источник. После копирования время в цели
+        отличается от времени источника на несколько миллисекунд. Без окна сравнения rclone считает такой файл
+        измененным и копирует его заново при каждом бэкапе.
+        """
+        source_file = self.media_root / "img1.jpg"
+        target_file = self.target_root / "storage" / "img1.jpg"
+
+        # Время изменения файла источника: 14.11.2023 22:13:20.726 UTC.
+        # Дробная часть не кратна 10 мс, поэтому округление в цели ее изменяет.
+        os.utime(source_file, ns=(1_700_000_000_726_000_000,) * 2)
+        target_file.parent.mkdir(parents=True)
+        target_file.write_bytes(b"image")
+
+        # Время изменения того же файла в цели: сетевая папка округлила 726 мс до 720 мс.
+        target_file_modification_time_in_nanoseconds = 1_700_000_000_720_000_000
+        os.utime(target_file, ns=(target_file_modification_time_in_nanoseconds,) * 2)
+        with self.media_settings():
+            services.backup_media()
+
+        self.assertEqual(
+            target_file.stat().st_mtime_ns,
+            target_file_modification_time_in_nanoseconds,
+            "файл в цели перезаписан",
+        )
+
 
 class TestVerifyMedia(MediaTestCaseMixin):
     """Тесты проверки медиа-целей verify_media."""

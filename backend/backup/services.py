@@ -421,7 +421,7 @@ def backup_media(*, verify: bool = False) -> dict[str, Any] | None:
     resolved = media_targets
     for address in resolved:
         logger.info("Синхронизация медиа в цель %s", address)
-        rclone.sync_media(address)
+        rclone.sync_media(address, settings.BACKUP_MODIFY_WINDOW)
     count, size = media_source_stats()
     logger.info("Резервное копирование медиа завершено")
     return {
