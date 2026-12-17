@@ -323,18 +323,21 @@ def restore_db(source_arg: str, dump_name: str | None = None) -> None:
 
 
 def media_source_stats() -> tuple[int, int]:
-    """Число и суммарный объем объектов медиа в хранилище.
+    """Число и суммарный объем объектов медиа в хранилище без кэша ImageKit.
 
     Returns:
         tuple[int, int]: Количество объектов и суммарный размер в байтах.
         Источник - медиа-бакет при STORAGE_TYPE=s3 (rclone size) либо
-        каталог MEDIA_ROOT (os.walk).
+        каталог MEDIA_ROOT (os.walk). Кэш исключается тем же фильтром,
+        что и из резервной копии.
     """
     if is_s3():
         return rclone.media_size()
     count = 0
     size = 0
-    for root, _dirs, files in os.walk(settings.MEDIA_ROOT):
+    for root, dirs, files in os.walk(settings.MEDIA_ROOT):
+        if Path(root) == Path(settings.MEDIA_ROOT):
+            dirs[:] = [name for name in dirs if name != "CACHE"]
         for name in files:
             count += 1
             size += (Path(root) / name).stat().st_size

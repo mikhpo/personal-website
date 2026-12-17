@@ -92,6 +92,29 @@ class TestBackupMedia(MediaTestCaseMixin):
             services.backup_media()
         self.assertFalse((stored / "stale.jpg").exists())
 
+    def test_imagekit_cache_not_copied(self) -> None:
+        """Каталог кэша ImageKit из хранилища не попадает в цель."""
+        cache_file = self.media_root / "CACHE" / "images" / "x.jpg"
+        cache_file.parent.mkdir(parents=True)
+        cache_file.write_bytes(b"cache")
+        with self.media_settings():
+            services.backup_media()
+        stored = self.target_root / "storage"
+        self.assertTrue((stored / "img1.jpg").exists())
+        self.assertFalse((stored / "CACHE").exists())
+
+    def test_imagekit_cache_removed_from_target(self) -> None:
+        """Кэш ImageKit, оставшийся в цели от прежних бэкапов, удаляется при синхронизации."""
+        cache_file = self.media_root / "CACHE" / "images" / "x.jpg"
+        cache_file.parent.mkdir(parents=True)
+        cache_file.write_bytes(b"cache")
+        stale_cache_file = self.target_root / "storage" / "CACHE" / "images" / "old.jpg"
+        stale_cache_file.parent.mkdir(parents=True)
+        stale_cache_file.write_bytes(b"old")
+        with self.media_settings():
+            services.backup_media()
+        self.assertFalse((self.target_root / "storage" / "CACHE").exists())
+
     @override_settings(BACKUP_MODIFY_WINDOW="1s")
     def test_rounded_timestamp_is_not_recopied(self) -> None:
         """Файл в цели с тем же размером и округленным временем не копируется заново.
@@ -143,6 +166,18 @@ class TestVerifyMedia(MediaTestCaseMixin):
             services.verify_media([str(self.target_root)])
         self.assertTrue(any("предупреждение" in message for message in logs.output))
 
+    def test_imagekit_cache_not_counted(self) -> None:
+        """Кэш ImageKit в источнике не учитывается при проверке целей."""
+        cache_file = self.media_root / "CACHE" / "images" / "x.jpg"
+        cache_file.parent.mkdir(parents=True)
+        cache_file.write_bytes(b"cache")
+        stored = self.target_root / "storage"
+        stored.mkdir(parents=True)
+        (stored / "img1.jpg").write_bytes(b"image")
+        with self.media_settings(), self.assertLogs(settings.PROJECT_NAME, level="INFO") as logs:
+            services.verify_media([str(self.target_root)])
+        self.assertFalse(any("предупреждение" in message for message in logs.output))
+
 
 class TestRestoreMedia(MediaTestCaseMixin):
     """Тесты функции restore_media."""
@@ -155,6 +190,19 @@ class TestRestoreMedia(MediaTestCaseMixin):
         with self.media_settings():
             services.restore_media(str(self.target_root))
         self.assertTrue((self.media_root / "img1.jpg").exists())
+
+    def test_imagekit_cache_not_restored(self) -> None:
+        """Кэш ImageKit из цели в хранилище не возвращается."""
+        stored = self.target_root / "storage"
+        stored.mkdir(parents=True)
+        (stored / "img1.jpg").write_bytes(b"image")
+        cache_file = stored / "CACHE" / "images" / "x.jpg"
+        cache_file.parent.mkdir(parents=True)
+        cache_file.write_bytes(b"cache")
+        with self.media_settings():
+            services.restore_media(str(self.target_root))
+        self.assertTrue((self.media_root / "img1.jpg").exists())
+        self.assertFalse((self.media_root / "CACHE").exists())
 
 
 class TestMediaRoundTrip(MediaTestCaseMixin):
